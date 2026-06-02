@@ -1,0 +1,8 @@
+PyQt6>=6.6.0
+openpyxl>=3.1.0
+xlrd>=1.2.0
+pandas>=2.0
+requests>=2.31.0
+pydantic>=2.0
+python-dotenv>=1.0
+PyYAML>=6.0
