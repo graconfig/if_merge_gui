@@ -14,7 +14,7 @@ from typing import Callable
 from ifmerge_gui.api.client import CapApiClient
 from ifmerge_gui.api.exceptions import ApiException
 from ifmerge_gui.config.settings import Settings
-from ifmerge_gui.core.data_loader import load_records
+from ifmerge_gui.core.data_loader import load_excel
 from ifmerge_gui.core.grouping_writer import write_grouping_result
 from ifmerge_gui.core.matrix_writer import write_matrices_from_json
 from ifmerge_gui.core.template_filler import fill_groups_from_json
@@ -71,13 +71,20 @@ class MergeTask(threading.Thread):
 
     def run(self) -> None:
         try:
-            # ① 读取抽出結果 Excel(8 列)→ records(只 7 字段,与参考工程一致)
-            self.on_progress(2, "读取抽出結果 Excel...")
-            records = load_records(self.files)
-            if self._cancel:
-                self.on_log(t("log.cancelled"))
-                self.on_done({})
-                return
+            # ① 读取抽出結果 Excel(8 列)→ records;日志逐文件,与解析页格式一致
+            records = []
+            total = len(self.files)
+            for idx, f in enumerate(self.files, 1):
+                if self._cancel:
+                    self.on_log(t("log.cancelled"))
+                    self.on_done({})
+                    return
+                self.on_progress(int((idx - 1) / total * 5) if total else 0,
+                                 f"[{idx}/{total}] 读取 {f.name}")
+                self.on_log(t("log.start_file", name=f.name))
+                recs = load_excel(f)
+                records.extend(recs)
+                self.on_log(t("log.extracted", name=f.name, n=len(recs)))
             if not records:
                 self.on_log(t("log.no_records"))
                 self.on_progress(100, "完成")
