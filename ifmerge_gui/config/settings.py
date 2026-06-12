@@ -27,6 +27,12 @@ class Settings:
     phase1_head_rows: int = 30
     max_chunk_rows: int = 100
 
+    # 大模型(前端写死候选列表)
+    llm_models: tuple = (
+        "gpt-4o", "gpt-4o-mini", "claude-opus-4", "claude-sonnet-4", "通义千问-max",
+    )
+    llm_model: str = "gpt-4o"
+
     # 运行
     http_timeout: int = 30
     poll_interval: float = 2.0
@@ -52,6 +58,7 @@ class Settings:
             default_mode=os.getenv("DEFAULT_MODE", "max"),
             phase1_head_rows=int(os.getenv("PHASE1_HEAD_ROWS", "30")),
             max_chunk_rows=int(os.getenv("MAX_CHUNK_ROWS", "100")),
+            llm_model=os.getenv("LLM_MODEL", "gpt-4o"),
             http_timeout=int(os.getenv("HTTP_TIMEOUT", "30")),
             poll_interval=float(os.getenv("POLL_INTERVAL", "2")),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
