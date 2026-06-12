@@ -1,8 +1,8 @@
 """合并后台任务(threading)。
 
-流程:递归扫描原始 Excel → (复用解析)得到完整 records → POST /merge → poll
+流程:读取抽出結果 Excel(8 列)→ load_records → POST /merge → poll
        → get result → 生成 グルーピング結果 / 矩阵 / 模板
-逻辑迁移自旧 workers/merge_worker.py;输入改为原始 Excel 文件夹。
+与参考工程 ifmerge-merge-gui 对齐:合并只喂抽出結果的 7 个字段,不重新解析。
 """
 
 import logging
@@ -14,11 +14,11 @@ from typing import Callable
 from ifmerge_gui.api.client import CapApiClient
 from ifmerge_gui.api.exceptions import ApiException
 from ifmerge_gui.config.settings import Settings
+from ifmerge_gui.core.data_loader import load_records
 from ifmerge_gui.core.grouping_writer import write_grouping_result
 from ifmerge_gui.core.matrix_writer import write_matrices_from_json
 from ifmerge_gui.core.template_filler import fill_groups_from_json
 from ifmerge_gui.i18n import t
-from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
 from ifmerge_gui.ui.utils.phase_text import describe_phase
 
 logger = logging.getLogger('ifmerge_gui.ui.tasks.merge')
@@ -59,13 +59,10 @@ class MergeTask(threading.Thread):
         self.on_done = on_done
         self.on_failed = on_failed
         self._cancel = False
-        self._extractor = None
         self._last_phase = None
 
     def cancel(self) -> None:
         self._cancel = True
-        if self._extractor is not None:
-            self._extractor.cancel()  # 传播取消到正在跑的解析阶段
 
     def _log_phase_change(self, phase: str) -> None:
         if phase and phase != self._last_phase:
@@ -74,17 +71,9 @@ class MergeTask(threading.Thread):
 
     def run(self) -> None:
         try:
-            # ① 复用解析逻辑:原始 Excel(文件夹递归结果或选中文件)→ 完整 records
-            self._extractor = AnalyzeTask(
-                files=self.files, output_dir=self.output_dir,
-                client=self.client, settings=self.settings,
-                on_progress=self.on_progress, on_log=self.on_log,
-                on_done=lambda *_: None, on_failed=lambda *_: None,
-            )
-            extractor = self._extractor
-            if self._cancel:  # 已在 start 前取消
-                extractor.cancel()
-            records = extractor._extract_records(self.files)
+            # ① 读取抽出結果 Excel(8 列)→ records(只 7 字段,与参考工程一致)
+            self.on_progress(2, "读取抽出結果 Excel...")
+            records = load_records(self.files)
             if self._cancel:
                 self.on_log(t("log.cancelled"))
                 self.on_done({})
