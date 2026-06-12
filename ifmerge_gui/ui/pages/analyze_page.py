@@ -12,12 +12,16 @@ class AnalyzePage(BasePage):
     def run_button_text(self) -> str:
         return "▶ 开始解析"
 
+    def log_kind(self) -> str:
+        return "parse"
+
     def output_dir(self) -> Path:
-        return Path(self.app.settings.output_dir) / "extracted"
+        return Path(self.app.settings.output_dir) / "parse"
 
     def create_task(self, files: List[Path]):
         return AnalyzeTask(
-            files=files, client=self.app.client, settings=self.app.settings,
+            files=files, output_dir=self.output_dir(),
+            client=self.app.client, settings=self.app.settings,
             on_progress=self._cb_progress, on_log=self._cb_log,
             on_done=self._cb_done, on_failed=self._cb_failed,
         )

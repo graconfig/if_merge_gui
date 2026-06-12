@@ -12,12 +12,15 @@ class MergePage(BasePage):
     def run_button_text(self) -> str:
         return "▶ 开始合并"
 
+    def log_kind(self) -> str:
+        return "merge"
+
     def output_dir(self) -> Path:
-        return Path(self.app.settings.output_dir)
+        return Path(self.app.settings.output_dir) / "merge"
 
     def create_task(self, files: List[Path]):
         return MergeTask(
-            files=files,
+            files=files, output_dir=self.output_dir(),
             threshold=self.app.settings.default_threshold,
             mode=self.app.settings.default_mode,
             client=self.app.client, settings=self.app.settings,

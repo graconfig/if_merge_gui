@@ -19,7 +19,8 @@ def test_analyze_task_no_files_reports_done_empty(tmp_path, monkeypatch):
     settings = MagicMock(output_dir=str(tmp_path))
     cbs = _make_callbacks()
 
-    task = AnalyzeTask(files=[], client=client, settings=settings, **cbs)
+    task = AnalyzeTask(files=[], output_dir=tmp_path, client=client,
+                       settings=settings, **cbs)
     task.run()  # 同步跑 run(),不起线程
 
     cbs["on_failed"].assert_not_called()
@@ -33,8 +34,8 @@ def test_analyze_task_cancel_flag_stops_before_client(tmp_path):
     settings = MagicMock(output_dir=str(tmp_path))
     cbs = _make_callbacks()
 
-    task = AnalyzeTask(files=[tmp_path / "a.xlsx"], client=client,
-                       settings=settings, **cbs)
+    task = AnalyzeTask(files=[tmp_path / "a.xlsx"], output_dir=tmp_path,
+                       client=client, settings=settings, **cbs)
     task.cancel()
     task.run()
 

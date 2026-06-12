@@ -18,6 +18,7 @@ from ifmerge_gui.core.grouping_writer import write_grouping_result
 from ifmerge_gui.core.matrix_writer import write_matrices_from_json
 from ifmerge_gui.core.template_filler import fill_groups_from_json
 from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
+from ifmerge_gui.ui.utils.phase_text import describe_phase
 
 logger = logging.getLogger('ifmerge_gui.ui.tasks.merge')
 
@@ -38,7 +39,8 @@ def to_camel(d: dict) -> dict:
 
 class MergeTask(threading.Thread):
 
-    def __init__(self, files: list[Path], threshold: float, mode: str,
+    def __init__(self, files: list[Path], output_dir: Path,
+                 threshold: float, mode: str,
                  client: CapApiClient, settings: Settings,
                  on_progress: Callable[[int, str], None],
                  on_log: Callable[[str], None],
@@ -46,6 +48,7 @@ class MergeTask(threading.Thread):
                  on_failed: Callable[[Exception], None]):
         super().__init__(daemon=True)
         self.files = [Path(f) for f in files]
+        self.output_dir = Path(output_dir)
         self.threshold = threshold
         self.mode = mode
         self.client = client
@@ -56,17 +59,24 @@ class MergeTask(threading.Thread):
         self.on_failed = on_failed
         self._cancel = False
         self._extractor = None
+        self._last_phase = None
 
     def cancel(self) -> None:
         self._cancel = True
         if self._extractor is not None:
             self._extractor.cancel()  # 传播取消到正在跑的解析阶段
 
+    def _log_phase_change(self, phase: str) -> None:
+        if phase and phase != self._last_phase:
+            self._last_phase = phase
+            self.on_log(describe_phase(phase))
+
     def run(self) -> None:
         try:
             # ① 复用解析逻辑:原始 Excel(文件夹递归结果或选中文件)→ 完整 records
             self._extractor = AnalyzeTask(
-                files=self.files, client=self.client, settings=self.settings,
+                files=self.files, output_dir=self.output_dir,
+                client=self.client, settings=self.settings,
                 on_progress=self.on_progress, on_log=self.on_log,
                 on_done=lambda *_: None, on_failed=lambda *_: None,
             )
@@ -95,9 +105,13 @@ class MergeTask(threading.Thread):
             )
             self.on_log(f"Merge Job {job.id} 提交成功")
 
+            def on_poll(p, phase):
+                self.on_progress(p, phase)
+                self._log_phase_change(phase)
+
             self.client.wait_for_job(
                 job_id=job.id, service="merges",
-                on_progress=lambda p, phase: self.on_progress(p, phase),
+                on_progress=on_poll,
                 timeout_seconds=600, should_cancel=lambda: self._cancel,
             )
 
@@ -106,7 +120,7 @@ class MergeTask(threading.Thread):
             self.on_log(f"合并完成: {len(result.groups)} groups, "
                         f"{len(result.similarityMatrices)} matrices")
             result_dict = result.model_dump()
-            output_dir = Path(self.settings.output_dir)
+            output_dir = self.output_dir
 
             try:
                 p = write_grouping_result(result_dict, output_dir)

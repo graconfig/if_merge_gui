@@ -19,19 +19,22 @@ from ifmerge_gui.core.formatter import write_new_format
 from ifmerge_gui.core.models import records_from_json, InterfaceRecord
 from ifmerge_gui.core.reader import read_excel
 from ifmerge_gui.core.writer import write_output_excel
+from ifmerge_gui.ui.utils.phase_text import describe_phase
 
 logger = logging.getLogger('ifmerge_gui.ui.tasks.analyze')
 
 
 class AnalyzeTask(threading.Thread):
 
-    def __init__(self, files: list[Path], client: CapApiClient, settings: Settings,
+    def __init__(self, files: list[Path], output_dir: Path,
+                 client: CapApiClient, settings: Settings,
                  on_progress: Callable[[int, str], None],
                  on_log: Callable[[str], None],
                  on_done: Callable[[list], None],
                  on_failed: Callable[[Exception], None]):
         super().__init__(daemon=True)
         self.files = [Path(f) for f in files]
+        self.output_dir = Path(output_dir)
         self.client = client
         self.settings = settings
         self.on_progress = on_progress
@@ -39,9 +42,16 @@ class AnalyzeTask(threading.Thread):
         self.on_done = on_done
         self.on_failed = on_failed
         self._cancel = False
+        self._last_phase = None
 
     def cancel(self) -> None:
         self._cancel = True
+
+    def _log_phase_change(self, phase: str) -> None:
+        """phase 变化时,把中文描述写入日志框(进度条文本不受影响)。"""
+        if phase and phase != self._last_phase:
+            self._last_phase = phase
+            self.on_log(describe_phase(phase))
 
     def _extract_records(self, files: list[Path]) -> list[InterfaceRecord]:
         """对 files 逐个 解析 + 落地新フォーマット,返回全部 records。"""
@@ -75,6 +85,7 @@ class AnalyzeTask(threading.Thread):
             def on_poll(p, phase, _bp=base_percent):
                 overall = _bp + int(p / total) if total else p
                 self.on_progress(min(overall, 99), f"[{idx}/{total}] {phase}")
+                self._log_phase_change(phase)
 
             self.client.wait_for_job(
                 job_id=job.id, service="analyses", on_progress=on_poll,
@@ -92,7 +103,7 @@ class AnalyzeTask(threading.Thread):
                     input_filename=file_path.name,
                     template_path=Path(self.settings.template_path),
                     reference_path=Path(self.settings.reference_path),
-                    output_dir=Path(self.settings.output_dir),
+                    output_dir=self.output_dir,
                 )
                 self.on_log(f"{file_path.name}: 新フォーマット 生成完成")
             except Exception as e:
@@ -105,7 +116,7 @@ class AnalyzeTask(threading.Thread):
             if self._cancel:
                 return
             if all_records:
-                path = write_output_excel(all_records, self.settings.output_dir)
+                path = write_output_excel(all_records, str(self.output_dir))
                 self.on_log(f"抽出結果 Excel: {path}")
             self.on_progress(100, "完成")
             self.on_done(all_records)

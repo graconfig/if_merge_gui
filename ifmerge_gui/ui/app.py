@@ -1,12 +1,14 @@
-"""CTk 主应用:侧栏导航(解析/合并)+ 页面切换 + 设置入口。"""
+"""CTk 主应用:侧栏导航(解析/合并)+ 页面切换 + 日志 + 设置入口。"""
 
 import logging
+from pathlib import Path
 
 import customtkinter as ctk
 
 from ifmerge_gui.api.auth import OAuth2Auth
 from ifmerge_gui.api.client import CapApiClient
 from ifmerge_gui.config.settings import Settings
+from ifmerge_gui.ui.dialogs.log_viewer import LogViewerDialog
 from ifmerge_gui.ui.dialogs.settings_dialog import SettingsDialog
 from ifmerge_gui.ui.pages.analyze_page import AnalyzePage
 from ifmerge_gui.ui.pages.merge_page import MergePage
@@ -45,7 +47,7 @@ class IFMergeApp(ctk.CTk):
     def _build_sidebar(self):
         bar = ctk.CTkFrame(self, width=160, corner_radius=0)
         bar.grid(row=0, column=0, sticky="nsew")
-        bar.grid_rowconfigure(3, weight=1)  # 把设置推到底部
+        bar.grid_rowconfigure(3, weight=1)  # 把底部按钮推到底部
 
         ctk.CTkLabel(bar, text="IFmerge", font=ctk.CTkFont(size=18, weight="bold")
                      ).grid(row=0, column=0, padx=16, pady=(16, 12))
@@ -56,9 +58,12 @@ class IFMergeApp(ctk.CTk):
                                        command=lambda: self.show_page("merge"))
         self.btn_merge.grid(row=2, column=0, padx=16, pady=6, sticky="ew")
 
+        ctk.CTkButton(bar, text="📜 日志", fg_color="gray",
+                      command=self._open_logs
+                      ).grid(row=4, column=0, padx=16, pady=(16, 4), sticky="ew")
         ctk.CTkButton(bar, text="⚙ 设置", fg_color="gray",
                       command=self._open_settings
-                      ).grid(row=4, column=0, padx=16, pady=16, sticky="ew")
+                      ).grid(row=5, column=0, padx=16, pady=(4, 16), sticky="ew")
 
     def _build_pages(self):
         self.pages = {
@@ -81,6 +86,9 @@ class IFMergeApp(ctk.CTk):
         for key, btn in buttons.items():
             btn.configure(fg_color=self._NAV_ACTIVE if key == name
                           else self._NAV_INACTIVE)
+
+    def _open_logs(self):
+        LogViewerDialog(self, Path(self.settings.output_dir))
 
     def _open_settings(self):
         SettingsDialog(self, self.settings, on_saved=self._on_settings_saved)

@@ -1,5 +1,6 @@
 """页面抽象基类:文件输入 + 文件输出 + 执行 + 进度日志,统一线程编排。"""
 
+from datetime import datetime
 from pathlib import Path
 from typing import List
 
@@ -18,6 +19,7 @@ class BasePage(ctk.CTkFrame):
         self.app = app
         self._task = None
         self._files: List[Path] = []
+        self._log_lines: List[str] = []
 
         self.file_input = FileInput(self, on_change=self._on_selection_change)
         self.file_input.pack(fill="x", padx=10, pady=(10, 4))
@@ -44,6 +46,10 @@ class BasePage(ctk.CTkFrame):
     def output_dir(self) -> Path:
         raise NotImplementedError
 
+    def log_kind(self) -> str:
+        """日志文件名前缀,如 parse / merge。"""
+        raise NotImplementedError
+
     def create_task(self, files: List[Path]):
         """返回一个未 start 的 Thread 任务;回调用 self._cb_* 系列。"""
         raise NotImplementedError
@@ -56,10 +62,25 @@ class BasePage(ctk.CTkFrame):
     def _start(self):
         if not self._files:
             return
+        self._log_lines = []
         self.progress_log.reset()
         self._set_running(True)
         self._task = self.create_task(self._files)
         self._task.start()
+
+    def _save_log(self):
+        """把本次执行的日志写到 output/<kind>/logs/<kind>_<时间戳>.log。"""
+        if not self._log_lines:
+            return
+        log_dir = self.output_dir() / "logs"
+        try:
+            log_dir.mkdir(parents=True, exist_ok=True)
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            path = log_dir / f"{self.log_kind()}_{ts}.log"
+            path.write_text("\n".join(self._log_lines) + "\n", encoding="utf-8")
+            self.progress_log.append_log(f"📜 日志已保存: {path}")
+        except Exception as e:
+            self.progress_log.append_log(f"⚠ 日志保存失败: {e}")
 
     def _cancel(self):
         if self._task is not None:
@@ -75,17 +96,23 @@ class BasePage(ctk.CTkFrame):
         self.after(0, lambda: self.progress_log.set_progress(percent, phase))
 
     def _cb_log(self, msg: str):
-        self.after(0, lambda: self.progress_log.append_log(msg))
+        def add():
+            self._log_lines.append(msg)
+            self.progress_log.append_log(msg)
+        self.after(0, add)
 
     def _cb_done(self, result):
         def finish():
             self.progress_log.set_finished()
+            self._save_log()
             self._set_running(False)
         self.after(0, finish)
 
     def _cb_failed(self, exc: Exception):
         def fail():
             self.progress_log.set_failed()
+            self._log_lines.append(f"✗ 失败: {type(exc).__name__}: {exc}")
             self.progress_log.append_log(f"✗ 失败: {type(exc).__name__}: {exc}")
+            self._save_log()
             self._set_running(False)
         self.after(0, fail)

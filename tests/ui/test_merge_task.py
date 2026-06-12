@@ -20,7 +20,7 @@ def test_merge_task_no_records_skips_merge(tmp_path):
                          default_mode="max", merged_template_path="x.xlsm")
     cbs = _make_callbacks()
 
-    task = MergeTask(files=[], threshold=0.8, mode="max",
+    task = MergeTask(files=[], output_dir=tmp_path, threshold=0.8, mode="max",
                      client=client, settings=settings, **cbs)
     task.run()
 
