@@ -8,6 +8,7 @@ import customtkinter as ctk
 from ifmerge_gui.api.auth import OAuth2Auth
 from ifmerge_gui.api.client import CapApiClient
 from ifmerge_gui.config.settings import Settings
+from ifmerge_gui.i18n import t, translator
 from ifmerge_gui.ui.dialogs.log_viewer import LogViewerDialog
 from ifmerge_gui.ui.dialogs.settings_dialog import SettingsDialog
 from ifmerge_gui.ui.pages.analyze_page import AnalyzePage
@@ -23,11 +24,12 @@ class IFMergeApp(ctk.CTk):
         self.settings = settings
         self.client = self._build_client()
 
-        self.title("IFmerge — EBS 接口设计书 解析・合并工具")
+        self.title(t("app.title"))
         self.geometry("1100x720")
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
+        self._current_page = "analyze"
         self._build_sidebar()
         self._build_pages()
         self.show_page("analyze")
@@ -51,17 +53,17 @@ class IFMergeApp(ctk.CTk):
 
         ctk.CTkLabel(bar, text="IFmerge", font=ctk.CTkFont(size=18, weight="bold")
                      ).grid(row=0, column=0, padx=16, pady=(16, 12))
-        self.btn_analyze = ctk.CTkButton(bar, text="▶ 解析",
+        self.btn_analyze = ctk.CTkButton(bar, text=t("sidebar.analyze"),
                                          command=lambda: self.show_page("analyze"))
         self.btn_analyze.grid(row=1, column=0, padx=16, pady=6, sticky="ew")
-        self.btn_merge = ctk.CTkButton(bar, text="▶ 合并",
+        self.btn_merge = ctk.CTkButton(bar, text=t("sidebar.merge"),
                                        command=lambda: self.show_page("merge"))
         self.btn_merge.grid(row=2, column=0, padx=16, pady=6, sticky="ew")
 
-        ctk.CTkButton(bar, text="📜 日志", fg_color="gray",
+        ctk.CTkButton(bar, text=t("sidebar.logs"), fg_color="gray",
                       command=self._open_logs
                       ).grid(row=4, column=0, padx=16, pady=(16, 4), sticky="ew")
-        ctk.CTkButton(bar, text="⚙ 设置", fg_color="gray",
+        ctk.CTkButton(bar, text=t("sidebar.settings"), fg_color="gray",
                       command=self._open_settings
                       ).grid(row=5, column=0, padx=16, pady=(4, 16), sticky="ew")
 
@@ -76,10 +78,21 @@ class IFMergeApp(ctk.CTk):
     _NAV_INACTIVE = ("gray75", "gray30")
 
     def show_page(self, name: str):
+        self._current_page = name
         for p in self.pages.values():
             p.grid_forget()
         self.pages[name].grid(row=0, column=1, sticky="nsew")
         self._highlight_nav(name)
+
+    def set_language(self, lang: str):
+        """切换语言:持久化 + 实时重建侧栏/页面(当前选择/进度会清空)。"""
+        translator.set_language(lang)
+        for child in self.winfo_children():
+            child.destroy()
+        self.title(t("app.title"))
+        self._build_sidebar()
+        self._build_pages()
+        self.show_page(self._current_page)
 
     def _highlight_nav(self, name: str):
         buttons = {"analyze": self.btn_analyze, "merge": self.btn_merge}

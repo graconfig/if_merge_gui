@@ -7,12 +7,14 @@ from pathlib import Path
 
 import customtkinter as ctk
 
+from ifmerge_gui.i18n import t
+
 
 class LogViewerDialog(ctk.CTkToplevel):
 
     def __init__(self, master, output_dir: Path):
         super().__init__(master)
-        self.title("执行日志")
+        self.title(t("logviewer.title"))
         self.geometry("840x560")
         self.grab_set()
         base = Path(output_dir)
@@ -31,7 +33,7 @@ class LogViewerDialog(ctk.CTkToplevel):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        left = ctk.CTkScrollableFrame(self, width=280, label_text="历史日志(新→旧)")
+        left = ctk.CTkScrollableFrame(self, width=280, label_text=t("logviewer.history"))
         left.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
 
         self.text = ctk.CTkTextbox(self)
@@ -39,7 +41,7 @@ class LogViewerDialog(ctk.CTkToplevel):
         self.text.configure(state="disabled")
 
         if not self._files:
-            ctk.CTkLabel(left, text="(暂无日志)", text_color="gray").pack(pady=8)
+            ctk.CTkLabel(left, text=t("logviewer.empty"), text_color="gray").pack(pady=8)
             return
         for p in self._files:
             ctk.CTkButton(left, text=p.name, anchor="w", fg_color="transparent",
@@ -52,7 +54,7 @@ class LogViewerDialog(ctk.CTkToplevel):
         try:
             content = path.read_text(encoding="utf-8")
         except Exception as e:
-            content = f"读取失败: {e}"
+            content = t("logviewer.read_fail", error=e)
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
         self.text.insert("end", content)

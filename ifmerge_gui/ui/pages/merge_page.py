@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List
 
+from ifmerge_gui.i18n import t
 from ifmerge_gui.ui.pages.base_page import BasePage
 from ifmerge_gui.ui.tasks.merge_task import MergeTask
 
@@ -10,7 +11,7 @@ from ifmerge_gui.ui.tasks.merge_task import MergeTask
 class MergePage(BasePage):
 
     def run_button_text(self) -> str:
-        return "▶ 开始合并"
+        return t("page.run_merge")
 
     def log_kind(self) -> str:
         return "merge"

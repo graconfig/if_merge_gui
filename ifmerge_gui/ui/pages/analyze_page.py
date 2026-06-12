@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List
 
+from ifmerge_gui.i18n import t
 from ifmerge_gui.ui.pages.base_page import BasePage
 from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
 
@@ -10,7 +11,7 @@ from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
 class AnalyzePage(BasePage):
 
     def run_button_text(self) -> str:
-        return "▶ 开始解析"
+        return t("page.run_analyze")
 
     def log_kind(self) -> str:
         return "parse"

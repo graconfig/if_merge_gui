@@ -2,12 +2,14 @@
 
 import customtkinter as ctk
 
+from ifmerge_gui.i18n import t
+
 
 class ProgressLog(ctk.CTkFrame):
 
     def __init__(self, master):
         super().__init__(master)
-        ctk.CTkLabel(self, text="进度 / 日志", anchor="w",
+        ctk.CTkLabel(self, text=t("progress.title"), anchor="w",
                      font=ctk.CTkFont(weight="bold")).pack(fill="x", padx=8, pady=(6, 0))
 
         top = ctk.CTkFrame(self, fg_color="transparent")
@@ -15,7 +17,7 @@ class ProgressLog(ctk.CTkFrame):
         self.bar = ctk.CTkProgressBar(top)
         self.bar.set(0)
         self.bar.pack(side="left", fill="x", expand=True)
-        self.lbl_phase = ctk.CTkLabel(top, text="待机", width=180, anchor="w")
+        self.lbl_phase = ctk.CTkLabel(top, text=t("progress.idle"), width=180, anchor="w")
         self.lbl_phase.pack(side="left", padx=8)
 
         self.log = ctk.CTkTextbox(self, height=160)
@@ -24,7 +26,7 @@ class ProgressLog(ctk.CTkFrame):
 
     def reset(self):
         self.bar.set(0)
-        self.lbl_phase.configure(text="待机")
+        self.lbl_phase.configure(text=t("progress.idle"))
         self.log.configure(state="normal")
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
@@ -42,7 +44,7 @@ class ProgressLog(ctk.CTkFrame):
 
     def set_finished(self):
         self.bar.set(1.0)
-        self.lbl_phase.configure(text="✓ 完成")
+        self.lbl_phase.configure(text=t("progress.done"))
 
     def set_failed(self):
-        self.lbl_phase.configure(text="✗ 失败")
+        self.lbl_phase.configure(text=t("progress.failed"))

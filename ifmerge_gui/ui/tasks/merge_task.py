@@ -17,6 +17,7 @@ from ifmerge_gui.config.settings import Settings
 from ifmerge_gui.core.grouping_writer import write_grouping_result
 from ifmerge_gui.core.matrix_writer import write_matrices_from_json
 from ifmerge_gui.core.template_filler import fill_groups_from_json
+from ifmerge_gui.i18n import t
 from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
 from ifmerge_gui.ui.utils.phase_text import describe_phase
 
@@ -85,25 +86,25 @@ class MergeTask(threading.Thread):
                 extractor.cancel()
             records = extractor._extract_records(self.files)
             if self._cancel:
-                self.on_log("用户取消")
+                self.on_log(t("log.cancelled"))
                 self.on_done({})
                 return
             if not records:
-                self.on_log("没有可合并的 records")
+                self.on_log(t("log.no_records"))
                 self.on_progress(100, "完成")
                 self.on_done({})
                 return
 
             # ② 提交 merge
-            self.on_log(f"合并任务提交:{len(records)} records, "
-                        f"threshold={self.threshold}, mode={self.mode}")
+            self.on_log(t("log.merge_submit", n=len(records),
+                          threshold=self.threshold, mode=self.mode))
             records_json = [to_camel(asdict(r)) for r in records]
             job = self.client.submit_merge(
                 records=records_json,
                 options={"threshold": self.threshold, "mode": self.mode,
                          "model": self.settings.llm_model},
             )
-            self.on_log(f"Merge Job {job.id} 提交成功")
+            self.on_log(t("log.merge_job", job=job.id))
 
             def on_poll(p, phase):
                 self.on_progress(p, phase)
@@ -117,30 +118,30 @@ class MergeTask(threading.Thread):
 
             # ③ 取结果
             result = self.client.get_merge_result(job.id)
-            self.on_log(f"合并完成: {len(result.groups)} groups, "
-                        f"{len(result.similarityMatrices)} matrices")
+            self.on_log(t("log.merge_done", groups=len(result.groups),
+                          matrices=len(result.similarityMatrices)))
             result_dict = result.model_dump()
             output_dir = self.output_dir
 
             try:
                 p = write_grouping_result(result_dict, output_dir)
-                self.on_log(f"グルーピング結果: {p.name}")
+                self.on_log(t("log.grouping_ok", name=p.name))
             except Exception as e:
-                self.on_log(f"⚠ グルーピング結果 生成失败: {e}")
+                self.on_log(t("log.grouping_fail", error=e))
             try:
                 paths = write_matrices_from_json(
                     result_dict.get('similarityMatrices', []), output_dir)
-                self.on_log(f"類似度マトリックス: {len(paths)} 个")
+                self.on_log(t("log.matrix_ok", n=len(paths)))
             except Exception as e:
-                self.on_log(f"⚠ 類似度マトリックス 生成失败: {e}")
+                self.on_log(t("log.matrix_fail", error=e))
             try:
                 tpl = fill_groups_from_json(
                     result_dict.get('groups', []),
                     template_path=self.settings.merged_template_path,
                     output_dir=output_dir)
-                self.on_log(f"合并模板: {len(tpl)} 个")
+                self.on_log(t("log.template_ok", n=len(tpl)))
             except Exception as e:
-                self.on_log(f"⚠ 合并模板 生成失败: {e}")
+                self.on_log(t("log.template_fail", error=e))
 
             self.on_progress(100, "完成")
             self.on_done(result_dict)

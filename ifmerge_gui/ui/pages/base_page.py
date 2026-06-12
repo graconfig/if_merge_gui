@@ -6,6 +6,7 @@ from typing import List
 
 import customtkinter as ctk
 
+from ifmerge_gui.i18n import t
 from ifmerge_gui.ui.widgets.file_input import FileInput
 from ifmerge_gui.ui.widgets.file_output import FileOutput
 from ifmerge_gui.ui.widgets.progress_log import ProgressLog
@@ -32,7 +33,7 @@ class BasePage(ctk.CTkFrame):
         self.btn_run = ctk.CTkButton(exec_frame, text=self.run_button_text(),
                                      command=self._start, state="disabled")
         self.btn_run.pack(side="left", padx=8, pady=8)
-        self.btn_cancel = ctk.CTkButton(exec_frame, text="取消", width=80,
+        self.btn_cancel = ctk.CTkButton(exec_frame, text=t("page.cancel"), width=80,
                                         command=self._cancel, state="disabled")
         self.btn_cancel.pack(side="left", pady=8)
 
@@ -78,9 +79,9 @@ class BasePage(ctk.CTkFrame):
             ts = datetime.now().strftime("%Y%m%d_%H%M%S")
             path = log_dir / f"{self.log_kind()}_{ts}.log"
             path.write_text("\n".join(self._log_lines) + "\n", encoding="utf-8")
-            self.progress_log.append_log(f"📜 日志已保存: {path}")
+            self.progress_log.append_log(t("log.saved", path=path))
         except Exception as e:
-            self.progress_log.append_log(f"⚠ 日志保存失败: {e}")
+            self.progress_log.append_log(t("log.save_fail", error=e))
 
     def _cancel(self):
         if self._task is not None:
@@ -111,8 +112,9 @@ class BasePage(ctk.CTkFrame):
     def _cb_failed(self, exc: Exception):
         def fail():
             self.progress_log.set_failed()
-            self._log_lines.append(f"✗ 失败: {type(exc).__name__}: {exc}")
-            self.progress_log.append_log(f"✗ 失败: {type(exc).__name__}: {exc}")
+            msg = t("log.failed", type=type(exc).__name__, error=exc)
+            self._log_lines.append(msg)
+            self.progress_log.append_log(msg)
             self._save_log()
             self._set_running(False)
         self.after(0, fail)
