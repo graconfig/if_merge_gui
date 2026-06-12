@@ -1,0 +1,84 @@
+"""CTk 主应用:侧栏导航(解析/合并)+ 页面切换 + 设置入口。"""
+
+import logging
+
+import customtkinter as ctk
+
+from ifmerge_gui.api.auth import OAuth2Auth
+from ifmerge_gui.api.client import CapApiClient
+from ifmerge_gui.config.settings import Settings
+from ifmerge_gui.ui.dialogs.settings_dialog import SettingsDialog
+from ifmerge_gui.ui.pages.analyze_page import AnalyzePage
+from ifmerge_gui.ui.pages.merge_page import MergePage
+
+logger = logging.getLogger('ifmerge_gui.ui.app')
+
+
+class IFMergeApp(ctk.CTk):
+
+    def __init__(self, settings: Settings):
+        super().__init__()
+        self.settings = settings
+        self.client = self._build_client()
+
+        self.title("IFmerge — EBS 接口设计书 解析・合并工具")
+        self.geometry("1100x720")
+        self.grid_columnconfigure(1, weight=1)
+        self.grid_rowconfigure(0, weight=1)
+
+        self._build_sidebar()
+        self._build_pages()
+        self.show_page("analyze")
+
+    def _build_client(self) -> CapApiClient:
+        auth = OAuth2Auth(
+            token_url=self.settings.xsuaa_token_url,
+            client_id=self.settings.client_id,
+            client_secret=self.settings.client_secret,
+        )
+        return CapApiClient(
+            base_url=self.settings.cap_base_url, auth=auth,
+            timeout=self.settings.http_timeout,
+            poll_interval=self.settings.poll_interval,
+        )
+
+    def _build_sidebar(self):
+        bar = ctk.CTkFrame(self, width=160, corner_radius=0)
+        bar.grid(row=0, column=0, sticky="nsew")
+        bar.grid_rowconfigure(3, weight=1)  # 把设置推到底部
+
+        ctk.CTkLabel(bar, text="IFmerge", font=ctk.CTkFont(size=18, weight="bold")
+                     ).grid(row=0, column=0, padx=16, pady=(16, 12))
+        self.btn_analyze = ctk.CTkButton(bar, text="▶ 解析",
+                                         command=lambda: self.show_page("analyze"))
+        self.btn_analyze.grid(row=1, column=0, padx=16, pady=6, sticky="ew")
+        self.btn_merge = ctk.CTkButton(bar, text="▶ 合并",
+                                       command=lambda: self.show_page("merge"))
+        self.btn_merge.grid(row=2, column=0, padx=16, pady=6, sticky="ew")
+
+        ctk.CTkButton(bar, text="⚙ 设置", fg_color="gray",
+                      command=self._open_settings
+                      ).grid(row=4, column=0, padx=16, pady=16, sticky="ew")
+
+    def _build_pages(self):
+        self.pages = {
+            "analyze": AnalyzePage(self, self),
+            "merge": MergePage(self, self),
+        }
+
+    def show_page(self, name: str):
+        for p in self.pages.values():
+            p.grid_forget()
+        self.pages[name].grid(row=0, column=1, sticky="nsew")
+
+    def _open_settings(self):
+        SettingsDialog(self, self.settings, on_saved=self._on_settings_saved)
+
+    def _on_settings_saved(self, settings: Settings):
+        self.settings = settings
+        self.client = self._build_client()
+        # 刷新各页输出目录显示
+        self.pages["analyze"].file_output.set_output_dir(
+            self.pages["analyze"].output_dir())
+        self.pages["merge"].file_output.set_output_dir(
+            self.pages["merge"].output_dir())
