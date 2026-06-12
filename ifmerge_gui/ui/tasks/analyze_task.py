@@ -2,7 +2,7 @@
 
 流程:递归扫描文件夹 → reader → cleaner → POST /analyze → poll
        → get result → writer + formatter
-逻辑迁移自旧 workers/analysis_worker.py;输入改为文件夹,回调代替 pyqtSignal。
+逻辑迁移自旧 workers/analysis_worker.py;输入改为文件夹,回调代替 Qt 信号。
 """
 
 import logging
