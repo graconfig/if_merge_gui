@@ -40,7 +40,9 @@ class Settings:
 
     @classmethod
     def load(cls) -> "Settings":
-        load_dotenv()
+        # override=True:让 .env 成为权威来源,覆盖残留的系统环境变量
+        # (否则若 OS 里已有 CAP_BASE_URL,.env 里的值会被静默忽略)
+        load_dotenv(override=True)
         return cls(
             cap_base_url=os.getenv("CAP_BASE_URL", "http://localhost:8080"),
             xsuaa_token_url=os.getenv("XSUAA_TOKEN_URL", ""),

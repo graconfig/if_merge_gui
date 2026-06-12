@@ -43,6 +43,8 @@ class LogViewerDialog(ctk.CTkToplevel):
             return
         for p in self._files:
             ctk.CTkButton(left, text=p.name, anchor="w", fg_color="transparent",
+                          text_color=("gray10", "gray90"),
+                          hover_color=("gray80", "gray30"),
                           command=lambda fp=p: self._show(fp)).pack(fill="x", pady=2)
         self._show(self._files[0])
 

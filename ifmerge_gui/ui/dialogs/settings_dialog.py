@@ -20,7 +20,8 @@ class SettingsDialog(ctk.CTkToplevel):
         self._build()
 
     def _row(self, parent, label, value, show=None):
-        ctk.CTkLabel(parent, text=label, anchor="w").pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(parent, text=label, anchor="w",
+                     text_color=("gray10", "gray90")).pack(fill="x", padx=12, pady=(8, 0))
         entry = ctk.CTkEntry(parent, show=show)
         entry.insert(0, value or "")
         entry.pack(fill="x", padx=12)
@@ -35,14 +36,26 @@ class SettingsDialog(ctk.CTkToplevel):
         ctk.CTkButton(scroll, text="测试连接", command=self._test).pack(
             anchor="w", padx=12, pady=6)
 
-        ctk.CTkLabel(scroll, text="大模型", anchor="w").pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(scroll, text="大模型", anchor="w",
+                     text_color=("gray10", "gray90")).pack(fill="x", padx=12, pady=(8, 0))
         self.opt_model = ctk.CTkOptionMenu(scroll, values=list(self.settings.llm_models))
         self.opt_model.set(self.settings.llm_model)
         self.opt_model.pack(fill="x", padx=12)
 
+        # 合并参数(常用,放主区)
+        self.ed_threshold = self._row(scroll, "相似度阈值 (0.5–1.0)",
+                                      str(self.settings.default_threshold))
+        ctk.CTkLabel(scroll, text="相似度模式", anchor="w",
+                     text_color=("gray10", "gray90")).pack(fill="x", padx=12, pady=(8, 0))
+        self.ed_mode = ctk.CTkOptionMenu(scroll, values=["max", "avg"])
+        self.ed_mode.set(self.settings.default_mode)
+        self.ed_mode.pack(fill="x", padx=12)
+
         # ── 折叠高级 ──
         self.btn_adv = ctk.CTkButton(scroll, text="▸ 高级设置",
                                      fg_color="transparent", anchor="w",
+                                     text_color=("gray10", "gray90"),
+                                     hover_color=("gray80", "gray30"),
                                      command=self._toggle_advanced)
         self.btn_adv.pack(fill="x", padx=12, pady=(12, 0))
         self.adv = ctk.CTkFrame(scroll)
@@ -53,8 +66,6 @@ class SettingsDialog(ctk.CTkToplevel):
         self.ed_token = self._row(self.adv, "XSUAA Token URL", self.settings.xsuaa_token_url)
         self.ed_cid = self._row(self.adv, "Client ID", self.settings.client_id)
         self.ed_secret = self._row(self.adv, "Client Secret", self.settings.client_secret, show="*")
-        self.ed_threshold = self._row(self.adv, "相似度阈值", str(self.settings.default_threshold))
-        self.ed_mode = self._row(self.adv, "相似度模式 (max/avg)", self.settings.default_mode)
         self.ed_phase1 = self._row(self.adv, "Phase1 头部行数", str(self.settings.phase1_head_rows))
         self.ed_chunk = self._row(self.adv, "Chunk 最大行数", str(self.settings.max_chunk_rows))
         self.ed_timeout = self._row(self.adv, "HTTP 超时(秒)", str(self.settings.http_timeout))
