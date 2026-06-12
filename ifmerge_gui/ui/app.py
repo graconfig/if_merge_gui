@@ -9,6 +9,7 @@ from ifmerge_gui.api.auth import OAuth2Auth
 from ifmerge_gui.api.client import CapApiClient
 from ifmerge_gui.config.settings import Settings
 from ifmerge_gui.i18n import t, translator
+from ifmerge_gui.utils.logger import setup_logger
 from ifmerge_gui.ui.dialogs.log_viewer import LogViewerDialog
 from ifmerge_gui.ui.dialogs.settings_dialog import SettingsDialog
 from ifmerge_gui.ui.pages.analyze_page import AnalyzePage
@@ -108,6 +109,8 @@ class IFMergeApp(ctk.CTk):
 
     def _on_settings_saved(self, settings: Settings):
         self.settings = settings
+        self.settings.save()                          # 持久化到 .env(重启保留)
+        setup_logger(level=self.settings.log_level)    # 日志级别即时生效
         self.client = self._build_client()
         # 刷新各页输出目录显示
         self.pages["analyze"].file_output.set_output_dir(

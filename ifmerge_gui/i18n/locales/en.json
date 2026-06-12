@@ -22,7 +22,6 @@
   "settings.language": "Language / 语言",
   "settings.backend_url": "Backend URL (CAP)",
   "settings.test_conn": "Test Connection",
-  "settings.model": "LLM Model",
   "settings.advanced_show": "▸ Advanced",
   "settings.advanced_hide": "▾ Advanced",
   "settings.save": "Save",

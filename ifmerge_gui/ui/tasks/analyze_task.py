@@ -78,7 +78,6 @@ class AnalyzeTask(threading.Thread):
                 options={
                     "phase1HeadRows": self.settings.phase1_head_rows,
                     "maxChunkRows": self.settings.max_chunk_rows,
-                    "model": self.settings.llm_model,
                 },
             )
             self.on_log(t("log.job_submitted", name=file_path.name, job=job.id))

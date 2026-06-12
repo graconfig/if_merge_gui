@@ -22,7 +22,6 @@
   "settings.language": "言語 / Language",
   "settings.backend_url": "バックエンド URL (CAP)",
   "settings.test_conn": "接続テスト",
-  "settings.model": "AIモデル",
   "settings.advanced_show": "▸ 詳細設定",
   "settings.advanced_hide": "▾ 詳細設定",
   "settings.save": "保存",

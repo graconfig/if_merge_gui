@@ -47,12 +47,6 @@ class SettingsDialog(ctk.CTkToplevel):
         ctk.CTkButton(scroll, text=t("settings.test_conn"), command=self._test).pack(
             anchor="w", padx=12, pady=6)
 
-        ctk.CTkLabel(scroll, text=t("settings.model"), anchor="w",
-                     text_color=("gray10", "gray90")).pack(fill="x", padx=12, pady=(8, 0))
-        self.opt_model = ctk.CTkOptionMenu(scroll, values=list(self.settings.llm_models))
-        self.opt_model.set(self.settings.llm_model)
-        self.opt_model.pack(fill="x", padx=12)
-
         # ── 折叠高级 ──
         self.btn_adv = ctk.CTkButton(scroll, text=t("settings.advanced_show"),
                                      fg_color="transparent", anchor="w",
@@ -114,7 +108,6 @@ class SettingsDialog(ctk.CTkToplevel):
     def _save(self):
         s = self.settings
         s.cap_base_url = self.ed_url.get()
-        s.llm_model = self.opt_model.get()
         s.output_dir = self.ed_output.get()
         s.reference_path = self.ed_ref.get()
         s.template_path = self.ed_tpl.get()

@@ -97,8 +97,7 @@ class MergeTask(threading.Thread):
             records_json = [to_camel(asdict(r)) for r in records]
             job = self.client.submit_merge(
                 records=records_json,
-                options={"threshold": self.threshold, "mode": self.mode,
-                         "model": self.settings.llm_model},
+                options={"threshold": self.threshold, "mode": self.mode},
             )
             self.on_log(t("log.merge_job", job=job.id))
 

@@ -3,7 +3,7 @@
 import os
 from dataclasses import dataclass
 
-from dotenv import load_dotenv
+from dotenv import find_dotenv, load_dotenv, set_key
 
 
 @dataclass
@@ -26,12 +26,6 @@ class Settings:
     default_mode: str = "max"
     phase1_head_rows: int = 30
     max_chunk_rows: int = 100
-
-    # 大模型(前端写死候选列表)
-    llm_models: tuple = (
-        "gpt-4o", "gpt-4o-mini", "claude-opus-4", "claude-sonnet-4", "通义千问-max",
-    )
-    llm_model: str = "gpt-4o"
 
     # 运行
     http_timeout: int = 30
@@ -60,8 +54,35 @@ class Settings:
             default_mode=os.getenv("DEFAULT_MODE", "max"),
             phase1_head_rows=int(os.getenv("PHASE1_HEAD_ROWS", "30")),
             max_chunk_rows=int(os.getenv("MAX_CHUNK_ROWS", "100")),
-            llm_model=os.getenv("LLM_MODEL", "gpt-4o"),
             http_timeout=int(os.getenv("HTTP_TIMEOUT", "30")),
             poll_interval=float(os.getenv("POLL_INTERVAL", "2")),
             log_level=os.getenv("LOG_LEVEL", "INFO"),
         )
+
+    def save(self) -> str:
+        """把当前设置写回 .env(逐键更新,保留其它内容),返回写入的文件路径。
+
+        设置弹窗保存后调用,使修改重启后仍保留(否则只在内存生效)。
+        """
+        path = find_dotenv(usecwd=True) or ".env"
+        pairs = {
+            "CAP_BASE_URL": self.cap_base_url,
+            "XSUAA_TOKEN_URL": self.xsuaa_token_url,
+            "CLIENT_ID": self.client_id,
+            "CLIENT_SECRET": self.client_secret,
+            "OUTPUT_DIR": self.output_dir,
+            "REFERENCE_DIR": self.reference_dir,
+            "TEMPLATE_PATH": self.template_path,
+            "REFERENCE_PATH": self.reference_path,
+            "MERGED_TEMPLATE_PATH": self.merged_template_path,
+            "DEFAULT_THRESHOLD": str(self.default_threshold),
+            "DEFAULT_MODE": self.default_mode,
+            "PHASE1_HEAD_ROWS": str(self.phase1_head_rows),
+            "MAX_CHUNK_ROWS": str(self.max_chunk_rows),
+            "HTTP_TIMEOUT": str(self.http_timeout),
+            "POLL_INTERVAL": str(self.poll_interval),
+            "LOG_LEVEL": self.log_level,
+        }
+        for key, value in pairs.items():
+            set_key(path, key, value or "")
+        return path
