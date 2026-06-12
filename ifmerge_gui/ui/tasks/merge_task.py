@@ -18,7 +18,6 @@ from ifmerge_gui.core.grouping_writer import write_grouping_result
 from ifmerge_gui.core.matrix_writer import write_matrices_from_json
 from ifmerge_gui.core.template_filler import fill_groups_from_json
 from ifmerge_gui.ui.tasks.analyze_task import AnalyzeTask
-from ifmerge_gui.ui.utils.fs import find_excel_files
 
 logger = logging.getLogger('ifmerge_gui.ui.tasks.merge')
 
@@ -39,14 +38,14 @@ def to_camel(d: dict) -> dict:
 
 class MergeTask(threading.Thread):
 
-    def __init__(self, folder: Path, threshold: float, mode: str,
+    def __init__(self, files: list[Path], threshold: float, mode: str,
                  client: CapApiClient, settings: Settings,
                  on_progress: Callable[[int, str], None],
                  on_log: Callable[[str], None],
                  on_done: Callable[[dict], None],
                  on_failed: Callable[[Exception], None]):
         super().__init__(daemon=True)
-        self.folder = Path(folder)
+        self.files = [Path(f) for f in files]
         self.threshold = threshold
         self.mode = mode
         self.client = client
@@ -65,17 +64,16 @@ class MergeTask(threading.Thread):
 
     def run(self) -> None:
         try:
-            # ① 复用解析逻辑:原始 Excel 文件夹 → 完整 records
+            # ① 复用解析逻辑:原始 Excel(文件夹递归结果或选中文件)→ 完整 records
             self._extractor = AnalyzeTask(
-                folder=self.folder, client=self.client, settings=self.settings,
+                files=self.files, client=self.client, settings=self.settings,
                 on_progress=self.on_progress, on_log=self.on_log,
                 on_done=lambda *_: None, on_failed=lambda *_: None,
             )
             extractor = self._extractor
             if self._cancel:  # 已在 start 前取消
                 extractor.cancel()
-            files = find_excel_files(self.folder)
-            records = extractor._extract_records(files)
+            records = extractor._extract_records(self.files)
             if self._cancel:
                 self.on_log("用户取消")
                 self.on_done({})

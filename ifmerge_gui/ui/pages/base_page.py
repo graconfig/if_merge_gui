@@ -1,7 +1,7 @@
 """页面抽象基类:文件输入 + 文件输出 + 执行 + 进度日志,统一线程编排。"""
 
 from pathlib import Path
-from typing import Optional
+from typing import List
 
 import customtkinter as ctk
 
@@ -17,9 +17,9 @@ class BasePage(ctk.CTkFrame):
         super().__init__(master)
         self.app = app
         self._task = None
-        self._folder: Optional[Path] = None
+        self._files: List[Path] = []
 
-        self.file_input = FileInput(self, on_change=self._on_folder_change)
+        self.file_input = FileInput(self, on_change=self._on_selection_change)
         self.file_input.pack(fill="x", padx=10, pady=(10, 4))
 
         self.file_output = FileOutput(self, output_dir=self.output_dir())
@@ -44,21 +44,21 @@ class BasePage(ctk.CTkFrame):
     def output_dir(self) -> Path:
         raise NotImplementedError
 
-    def create_task(self, folder: Path):
+    def create_task(self, files: List[Path]):
         """返回一个未 start 的 Thread 任务;回调用 self._cb_* 系列。"""
         raise NotImplementedError
 
     # ── 内部 ──
-    def _on_folder_change(self, folder: Optional[Path]):
-        self._folder = folder
-        self.btn_run.configure(state="normal" if folder else "disabled")
+    def _on_selection_change(self, files: List[Path]):
+        self._files = files
+        self.btn_run.configure(state="normal" if files else "disabled")
 
     def _start(self):
-        if not self._folder:
+        if not self._files:
             return
         self.progress_log.reset()
         self._set_running(True)
-        self._task = self.create_task(self._folder)
+        self._task = self.create_task(self._files)
         self._task.start()
 
     def _cancel(self):

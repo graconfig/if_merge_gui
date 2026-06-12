@@ -19,20 +19,19 @@ from ifmerge_gui.core.formatter import write_new_format
 from ifmerge_gui.core.models import records_from_json, InterfaceRecord
 from ifmerge_gui.core.reader import read_excel
 from ifmerge_gui.core.writer import write_output_excel
-from ifmerge_gui.ui.utils.fs import find_excel_files
 
 logger = logging.getLogger('ifmerge_gui.ui.tasks.analyze')
 
 
 class AnalyzeTask(threading.Thread):
 
-    def __init__(self, folder: Path, client: CapApiClient, settings: Settings,
+    def __init__(self, files: list[Path], client: CapApiClient, settings: Settings,
                  on_progress: Callable[[int, str], None],
                  on_log: Callable[[str], None],
                  on_done: Callable[[list], None],
                  on_failed: Callable[[Exception], None]):
         super().__init__(daemon=True)
-        self.folder = Path(folder)
+        self.files = [Path(f) for f in files]
         self.client = client
         self.settings = settings
         self.on_progress = on_progress
@@ -102,8 +101,7 @@ class AnalyzeTask(threading.Thread):
 
     def run(self) -> None:
         try:
-            files = find_excel_files(self.folder)
-            all_records = self._extract_records(files)
+            all_records = self._extract_records(self.files)
             if self._cancel:
                 return
             if all_records:

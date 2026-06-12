@@ -14,13 +14,13 @@ def _make_callbacks():
 
 
 def test_merge_task_no_records_skips_merge(tmp_path):
-    # 文件夹无 Excel → 解析得 0 records → 不调 submit_merge,on_done({})
+    # 空文件列表 → 解析得 0 records → 不调 submit_merge,on_done({})
     client = MagicMock()
     settings = MagicMock(output_dir=str(tmp_path), default_threshold=0.8,
                          default_mode="max", merged_template_path="x.xlsm")
     cbs = _make_callbacks()
 
-    task = MergeTask(folder=tmp_path, threshold=0.8, mode="max",
+    task = MergeTask(files=[], threshold=0.8, mode="max",
                      client=client, settings=settings, **cbs)
     task.run()
 

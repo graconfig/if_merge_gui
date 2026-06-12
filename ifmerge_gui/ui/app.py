@@ -66,10 +66,21 @@ class IFMergeApp(ctk.CTk):
             "merge": MergePage(self, self),
         }
 
+    # 侧栏选中态配色(亮/暗双色)
+    _NAV_ACTIVE = ("#1f6aa5", "#1f6aa5")
+    _NAV_INACTIVE = ("gray75", "gray30")
+
     def show_page(self, name: str):
         for p in self.pages.values():
             p.grid_forget()
         self.pages[name].grid(row=0, column=1, sticky="nsew")
+        self._highlight_nav(name)
+
+    def _highlight_nav(self, name: str):
+        buttons = {"analyze": self.btn_analyze, "merge": self.btn_merge}
+        for key, btn in buttons.items():
+            btn.configure(fg_color=self._NAV_ACTIVE if key == name
+                          else self._NAV_INACTIVE)
 
     def _open_settings(self):
         SettingsDialog(self, self.settings, on_saved=self._on_settings_saved)
