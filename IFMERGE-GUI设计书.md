@@ -1,34 +1,34 @@
 # IFMERGE-GUI 设计书
 
-> 版本：v1.0
+> 版本：v2.0
 > 工程路径：`/data/HuangCX/ifmerge-gui/`
-> 编写日期：2026-06-02
+> 编写日期：2026-06-02 ・ 更新：2026-06-12（与 CustomTkinter 实现对齐）
 
 ---
 
 ## 1. 概述
 
-本地桌面端，作为 IFmerge CAP 后端的客户端。
+本地桌面端,作为 IFmerge CAP 后端的客户端。一个程序内含**解析**与**合并**两大功能,通过左侧栏切换。
 
 **职责**：
-1. 用户选择 Excel 接口设计书
-2. 本地解析 Excel（删除线 / 对角叉 / 富文本识别 + 数据清洗）
-3. 调用 CAP REST API 完成 LLM 解析与合并分析
-4. 本地把 JSON 结果渲染为 5 类 Excel 产物
+1. **解析**：选含 Excel 接口设计书的文件夹 → 本地读取/清洗 → 调 CAP `/analyze` LLM 解析 → 产出抽出結果 Excel + 新フォーマット。
+2. **合并**：选抽出結果 Excel 所在文件夹 → 本地读取 → 调 CAP `/merge` → 产出グルーピング結果 / 類似度マトリックス / 合并模板。
 
 **技术栈**：
 
 | 项 | 选择 |
 |---|---|
 | 语言 | Python 3.10+ |
-| UI 框架 | PyQt6 |
-| Excel 读写 | openpyxl ≥ 3.1（xlsx/xlsm）+ xlrd ≥ 1.2（xls） |
+| UI 框架 | **CustomTkinter ≥ 5.2** |
+| 后台并发 | **`threading.Thread` + 回调**(经 `widget.after()` 调度回主线程) |
+| Excel 读写 | openpyxl ≥ 3.1（xlsx/xlsm）+ xlrd ≥ 1.2（xls）+ pandas |
 | HTTP | requests |
 | 数据模型 | pydantic |
 | 配置 | python-dotenv |
+| 多语言 | 自研轻量 i18n（JSON locale，中/日/英） |
 | 打包 | PyInstaller（Windows .exe 单文件） |
 
-**代码复用**：原 IFmerge_1 / IFmerge Python 工程的 reader / cleaner / writer / formatter / matrix_exporter / template_filler 全部直接搬过来（约 1400 行无需重写）。
+> 历史：v1.0 为 PyQt6 实现,v2.0 迁移到 CustomTkinter。核心层(reader/cleaner/writer/formatter/grouping_writer/matrix_writer/template_filler)未变,仅 UI 层重写。
 
 ---
 
@@ -36,230 +36,142 @@
 
 ```
 ifmerge-gui/
-├── main.py                                ← 程序入口
-├── pyproject.toml
-├── requirements.txt
-├── .env / .env.example                    ← CAP URL、凭证
+├── main.py                                ← 便捷入口(= python -m ifmerge_gui)
+├── pyproject.toml / requirements.txt
+├── .env / .env.example                    ← CAP URL、凭证、路径、算法默认(设置弹窗会写回这里)
 │
 ├── ifmerge_gui/
-│   ├── ui/                                ← PyQt6 界面层
-│   │   ├── main_window.py
-│   │   ├── panels/
-│   │   │   ├── file_selection_panel.py
-│   │   │   ├── progress_panel.py
-│   │   │   ├── result_preview_panel.py
-│   │   │   └── settings_dialog.py
-│   │   ├── workers/                       ← QThread 异步任务
-│   │   │   ├── analysis_worker.py
-│   │   │   └── merge_worker.py
-│   │   └── resources/                     ← 图标、qss 样式
+│   ├── __main__.py                        ← 入口:Settings.load → setup_logger → IFMergeApp.mainloop
 │   │
-│   ├── core/                              ← 业务逻辑（复用原 Python）
-│   │   ├── reader.py                      ★ 复用 IFmerge_1/analyzer/reader.py
-│   │   ├── cleaner.py                     ★ 复用 IFmerge_1/analyzer/cleaner.py
-│   │   ├── writer.py                      ★ 复用 IFmerge_1/analyzer/writer.py
-│   │   ├── formatter.py                   ★ 复用 IFmerge_1/analyzer/formatter.py
-│   │   ├── grouping_writer.py             新增（替代 result_generator.py）
-│   │   ├── matrix_writer.py               ★ 复用 IFmerge/ebs_merger/matrix_exporter.py
-│   │   └── template_filler.py             ★ 复用 IFmerge/ebs_merger/template_filler.py
+│   ├── i18n/                              ← 多语言
+│   │   ├── __init__.py                    Translator 单例 + 模块级 t()
+│   │   └── locales/{zh,ja,en}.json        key → 文本(三语 key 一致)
 │   │
-│   ├── api/                               ← CAP API 客户端（新增）
-│   │   ├── client.py                      主客户端
-│   │   ├── auth.py                        OAuth2 client_credentials
-│   │   ├── models.py                      pydantic DTO
-│   │   └── exceptions.py
+│   ├── ui/                                ← CustomTkinter 界面层
+│   │   ├── app.py                         IFMergeApp:侧栏导航 + 页面切换 + 设置/日志入口 + set_language
+│   │   ├── pages/
+│   │   │   ├── base_page.py               通用页(四行块 + 线程回调经 after 调度 + 日志落盘)
+│   │   │   ├── analyze_page.py            解析页
+│   │   │   └── merge_page.py              合并页
+│   │   ├── widgets/
+│   │   │   ├── file_input.py              文件夹选择(递归找 Excel)
+│   │   │   ├── file_output.py             输出路径 + 打开文件夹
+│   │   │   └── progress_log.py            进度条(0–1) + 滚动日志框
+│   │   ├── dialogs/
+│   │   │   ├── settings_dialog.py         设置(CTkToplevel,精简 + 折叠高级 + 语言)
+│   │   │   └── log_viewer.py              历史执行日志查看器
+│   │   ├── tasks/
+│   │   │   ├── analyze_task.py            解析后台任务(threading)
+│   │   │   └── merge_task.py              合并后台任务(threading)
+│   │   └── utils/
+│   │       ├── fs.py                      递归扫描 Excel + 跨平台打开文件夹
+│   │       └── phase_text.py              后端 phase 代码 → 当前语言描述
 │   │
-│   ├── config/
-│   │   ├── settings.py                    .env 加载
-│   │   └── paths.py                       output/、reference/ 路径
+│   ├── core/                              ← 业务逻辑(框架无关)
+│   │   ├── reader.py / cleaner.py         读取 + 清洗(删除线/对角叉/富文本)
+│   │   ├── writer.py                      抽出結果 Excel
+│   │   ├── formatter.py                   新フォーマット Excel
+│   │   ├── grouping_writer.py             グルーピング結果 Excel
+│   │   ├── matrix_writer.py               類似度マトリックス Excel
+│   │   ├── template_filler.py             合并模板 xlsm
+│   │   ├── data_loader.py                 读抽出結果 Excel → records(合并输入,见 §7.2)
+│   │   └── models.py                      InterfaceRecord 等
 │   │
-│   └── utils/
-│       ├── logger.py
-│       └── progress.py
+│   ├── api/                               ← CAP API 客户端
+│   │   ├── client.py / auth.py / models.py / exceptions.py
+│   │
+│   ├── config/settings.py                 ← .env 加载 + 写回(固定项目根 .env)
+│   └── utils/logger.py
 │
-├── reference/                             ← 随分发的参考主数据
-│   ├── IF抽出_新フォーマット.xlsx
-│   ├── 本社EBS現行IF一覧.xlsx
-│   └── IF_Template.xlsm
-│
-├── output/                                ← 默认输出目录
-│   ├── extracted/
-│   ├── formatted/
-│   └── （合并产物按 module 分目录）
-│
-├── tests/
-│
-└── build/
-    ├── pyinstaller.spec                   ← 打包配置
-    └── installer.iss                      ← Inno Setup 安装包（可选）
+├── reference/                             ← 随分发的参考主数据(3 个)
+├── output/                                ← 默认输出(按 parse/merge 分区,见 §8.3)
+└── tests/
 ```
+
+> 与 v1.0 差异:删除 `ui/panels/`、`ui/workers/`、`config/paths.py`;新增 `i18n/`、`ui/pages/`、`ui/widgets/`、`ui/dialogs/`、`ui/tasks/`、`ui/utils/`、`core/data_loader.py`。
 
 ---
 
 ## 3. 布局
 
-### 3.1 主窗口
+### 3.1 主窗口(侧栏导航 + 右侧四行块)
 
 ```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  IFmerge — EBS 接口设计书 解析・合并工具    [设置]  [帮助]  [─][□][×]  │
-├──────────────────────────────────────────────────────────────────────────┤
-│  ┌─ FileSelectionPanel ────────────────┐  ┌─ ProgressPanel ─────────┐  │
-│  │  [选择文件]   已选 3 个：             │  │  [████░░░░░░] 35%       │  │
-│  │  ☑ BDN-EPD-OF-093.xlsx              │  │  Job: abc-123           │  │
-│  │  ☑ BDN-EPD-OF-094.xlsx              │  │  Phase: PHASE2_CHUNK_2  │  │
-│  │  ☑ BDN-EPD-OF-095.xlsx              │  │  [取消]                  │  │
-│  │  [清空]                              │  │                          │  │
-│  │                                      │  │                          │  │
-│  │  [▶ 开始解析]  [▶ 开始合并]          │  │                          │  │
-│  └──────────────────────────────────────┘  └──────────────────────────┘  │
-│                                                                          │
-│  ┌─ ResultPreviewPanel ──────────────────────────────────────────────┐  │
-│  │  Tabs: [字段汇总] [合并方案] [相似度矩阵]                          │  │
-│  │  ┌──┬──────────┬──────────┬──────────┬──────────┬──────────┐    │  │
-│  │  │No│文档管理号 │ IF 名     │ 表名     │ 字段 ID  │ 字段名   │    │  │
-│  │  ├──┼──────────┼──────────┼──────────┼──────────┼──────────┤    │  │
-│  │  │ 1│BDN-...   │受注ヘッダ │OE_ORDER  │ORDER_NO │ 注文番号  │    │  │
-│  │  └──┴──────────┴──────────┴──────────┴──────────┴──────────┘    │  │
-│  │  [打开输出目录]  [导出当前视图]                                    │  │
-│  └────────────────────────────────────────────────────────────────────┘  │
-├──────────────────────────────────────────────────────────────────────────┤
-│  Status: 解析完成（3 文件 / 80 字段 / 35 秒） | CAP: 已连接 | v1.0     │
-└──────────────────────────────────────────────────────────────────────────┘
+┌─────────────┬──────────────────────────────────────────────┐
+│  IFmerge     │  ┌── 文件输入 ─────────────────────────────┐ │
+│             │  │ 📁 选择文件夹    📁 C:\...\in              │ │
+│  ▶ 解析 ◀高亮│  └─────────────────────────────────────────┘ │
+│  ▶ 合并      │  ┌── 文件输出 ─────────────────────────────┐ │
+│             │  │ 📂 打开文件夹   输出: output\parse         │ │
+│             │  └─────────────────────────────────────────┘ │
+│             │  ┌── 执行 ─────────────────────────────────┐ │
+│             │  │ [▶ 开始解析]          [取消]               │ │
+│             │  └─────────────────────────────────────────┘ │
+│             │  ┌── 进度 / 日志 ──────────────────────────┐ │
+│             │  │ ▓▓▓▓▓▓░░░░ 60%  [3/5] Phase 2:处理数据块  │ │
+│  📜 日志     │  │ ──────────────────────────────────────── │ │
+│  ⚙ 设置      │  │ 12:01 开始处理 a.xlsx ...                 │ │
+│             │  └─────────────────────────────────────────┘ │
+└─────────────┴──────────────────────────────────────────────┘
 ```
 
-### 3.2 区域分配
+- **左侧栏**:品牌名 + 导航按钮「▶ 解析」「▶ 合并」(当前页高亮,蓝/灰自适应) + 底部「📜 日志」「⚙ 设置」。
+- **右侧**:自上而下四个横向行块 —— 文件输入 / 文件输出 / 执行 / 进度·日志。解析页与合并页布局完全一致,仅绑定不同任务与默认输出目录。
+- **无结果预览**:v1.0 的字段汇总 / 合并方案 / 相似度矩阵三 Tab 已移除;结果只落地为 Excel,用「打开文件夹」查看。
 
-| 区域 | 占比 | 控件 |
-|---|---|---|
-| 标题栏 | 固定 高 | Logo + 设置 + 帮助 |
-| 左侧文件选择区 | 宽 35% × 高 40% | 文件列表 + 操作按钮 |
-| 右侧进度区 | 宽 65% × 高 40% | 进度条 + 阶段 + 取消 |
-| 中部结果预览区 | 全宽 × 高 50% | Tabs + 表格 |
-| 状态栏 | 固定 高 | 日志摘要 + 连接状态 + 版本 |
-
-### 3.3 窗口尺寸
+### 3.2 窗口尺寸
 
 | 项 | 值 |
 |---|---|
-| 初始尺寸 | 1280 × 800 |
-| 最小尺寸 | 960 × 600 |
-| 可缩放 | ✅（控件按比例自适应） |
+| 初始尺寸 | 1100 × 720 |
+| 外观主题 | 跟随系统(亮/暗),文字颜色自适应 |
 
 ---
 
-## 4. 各面板设计
+## 4. 界面组件设计
 
-### 4.1 FileSelectionPanel
+### 4.1 FileInput（widget,文件输入块）
 
-| 控件 | 类型 | 行为 |
-|---|---|---|
-| [选择文件] 按钮 | `QPushButton` | 弹 `QFileDialog`，多选 `.xlsx/.xls/.xlsm` |
-| 文件列表 | `QListWidget` | 显示已选文件 + checkbox（默认勾选） |
-| [清空] 按钮 | `QPushButton` | 清空列表 |
-| [▶ 开始解析] | `QPushButton`（primary） | 选中 ≥1 文件后激活，触发 `AnalysisWorker` |
-| [▶ 开始合并] | `QPushButton` | 解析完成后激活；弹合并设置对话框 |
-
-**校验**：
-- 单文件大小 ≤ 20MB（超过提示拒绝）
-- 文件总数 ≤ 10（建议分批）
-- 文件可读性预检（无法打开的文件直接标红 + 提示）
-
-### 4.2 ProgressPanel
-
-| 控件 | 类型 | 数据源 |
-|---|---|---|
-| 进度条 | `QProgressBar`（0-100） | 轮询 Job.progress |
-| 阶段标签 | `QLabel` | Job.phase 显示文本 |
-| Job ID | `QLabel`（small） | 当前 Job UUID（前 8 位） |
-| 处理日志 | `QPlainTextEdit`（可选） | 每秒追加一行轮询结果 |
-| [取消] 按钮 | `QPushButton` | 终止 worker（注：CAP 侧 Job 仍会跑完） |
-
-**进度阶段对应**：
-
-| Job.phase | UI 显示文本 |
+| 控件 | 行为 |
 |---|---|
-| `PENDING` | 等待中... |
-| `PHASE1_RUNNING` | 识别接口结构... |
-| `PHASE1_COMPLETED` | 结构识别完成 |
-| `PHASE2_CHUNK_i_OF_N` | 抽取字段 i/N... |
-| `BUILDING_RESULT` | 整理结果... |
-| `AGGREGATING` | 集约接口... |
-| `CLASSIFYING` | AI 分类... |
-| `SIMILARITY` | 计算相似度... |
-| `MERGING_*` | 合并 {模块} {场景}... |
-| `COMPLETED` | ✅ 完成 |
+| 「📁 选择文件夹」按钮 | `tkinter.filedialog.askdirectory` 选文件夹 |
+| 路径标签 | 显示所选文件夹 |
 
-### 4.3 ResultPreviewPanel
+选中后**递归扫描**该文件夹及子目录下全部 `*.xlsx/*.xls/*.xlsm`(跳过 `~$` 临时锁文件),归一为 `list[Path]` 通过回调上报页面。
+> 注:tkinter 原生对话框无法在同一弹框同时选文件夹和文件,故只保留文件夹选择。
 
-三个 Tab，按时机激活：
+### 4.2 FileOutput（widget,文件输出块）
 
-| Tab | 激活时机 | 数据源 | 控件 |
-|---|---|---|---|
-| 字段汇总 | 解析完成 | `aggregated records[]` | `QTableView` + 列排序 |
-| 合并方案 | 合并完成 | `groups[]` | `QTreeView`（按 module → group → members） |
-| 相似度矩阵 | 合并完成 | `similarityMatrices[]` | 自定义 SVG 热力图 + 模块切换下拉 |
+显示当前页对应输出目录(解析页 `output/parse`,合并页 `output/merge`)+「📂 打开文件夹」按钮(跨平台:Windows `os.startfile` / macOS `open` / Linux `xdg-open`)。
 
-**字段汇总 Tab** 8 列：`No / 文档管理号 / IF名 / 表名 / 表ID / 字段ID / 字段名 / 桁数`。
+### 4.3 ProgressLog（widget,进度/日志块）
 
-**合并方案 Tab** 树状结构：
-```
-▼ SD（销售）
-   ▼ SD001 受注情報統合連携IF（3 个原接口 → 50 字段）
-     ├─ 受注ヘッダ連携（BDN-093, 42 字段）
-     ├─ 受注明細連携（BDN-094, 38 字段）
-     └─ [展开字段集] → 弹窗显示 mergedFields
-```
-
-**相似度矩阵 Tab**：每模块一张热力图，颜色由 0%（白）→ 100%（深红）渐变；hover 显示具体数值。
-
-底部操作栏：
-| 按钮 | 行为 |
+| 控件 | 说明 |
 |---|---|
-| [打开输出目录] | `os.startfile(output_dir)` |
-| [导出当前视图] | 当前 Tab 的内容导出为 Excel |
+| 进度条 | `CTkProgressBar`,值域 **0.0–1.0**(后台传 0–100,除以 100) |
+| 阶段标签 | 显示原始 phase 文本(如 `[3/5] PHASE2_CHUNK_2_OF_5`) |
+| 日志框 | `CTkTextbox`,只追加,自动滚到底 |
 
-### 4.4 SettingsDialog
+### 4.4 SettingsDialog（CTkToplevel）
 
-模态对话框，菜单 `[设置]` 触发：
-
-| 分组 | 项 | 类型 | 默认 |
+| 区 | 项 | 控件 | 说明 |
 |---|---|---|---|
-| **连接** | CAP URL | `QLineEdit` | 从 .env 读 |
-|  | XSUAA Token URL | `QLineEdit` | — |
-|  | Client ID | `QLineEdit` | — |
-|  | Client Secret | `QLineEdit`（密码模式） | — |
-|  | [测试连接] | `QPushButton` | 调 `GET /actuator/health` |
-| **路径** | 输出目录 | `QLineEdit` + [选择] | `./output` |
-|  | 参考主数据 | `QLineEdit` + [选择] | `./reference/本社EBS現行IF一覧.xlsx` |
-|  | 抽出模板 | 同上 | `./reference/IF抽出_新フォーマット.xlsx` |
-|  | 合并模板 | 同上 | `./reference/IF_Template.xlsm` |
-| **算法默认** | 相似度阈值 | `QDoubleSpinBox`（0.5–1.0） | 0.80 |
-|  | 相似度模式 | `QComboBox`（max/avg） | max |
-| **运行** | HTTP 超时（秒） | `QSpinBox` | 30 |
-|  | 轮询间隔（秒） | `QSpinBox` | 2 |
-|  | 日志级别 | `QComboBox` | INFO |
-| **底部** | [确定] / [取消] / [恢复默认] | — | — |
+| **主区** | 语言 / Language | `CTkOptionMenu` | 中文 / 日本語 / English,**选中即实时切换** |
+|  | 后端地址 (CAP URL) | `CTkEntry` | |
+|  | 测试连接 | `CTkButton` | 调 `health_check`,弹消息框 |
+| **折叠「高级设置」** | 输出目录 / 参考主数据 / 抽出模板 / 合并模板 xlsm | `CTkEntry` | |
+|  | XSUAA Token URL / Client ID / Client Secret | `CTkEntry`(密文) | |
+|  | 相似度阈值 / 相似度模式(max·avg) | Entry / OptionMenu | |
+|  | Phase1 头部行数 / Chunk 最大行数 / HTTP 超时 / 轮询间隔 / 日志级别 | Entry | |
+| **底部** | 保存 / 取消 | `CTkButton` | |
 
-配置写回 `.env` 文件。
+- **保存即持久化**:`_save` → `Settings.save()` 用 `dotenv.set_key` 写回**项目根 `.env`**(固定路径,见 §9),重启保留。
+- **日志级别即时生效**:保存后重调 `setup_logger(level=...)`。
+- v1.0 的「大模型选择」已移除 —— 后端请求 DTO 无 model 字段,模型由后端 deployment 配置决定,前端选什么都无效(见 §7.4)。
 
-### 4.5 合并设置弹窗
+### 4.5 LogViewerDialog（CTkToplevel,工具栏「📜 日志」）
 
-[▶ 开始合并] 时弹出：
-
-```
-┌──────────── 合并设置 ────────────┐
-│ 相似度阈值：                       │
-│ [───────●──────] 0.80              │
-│  0.5            1.0                │
-│                                    │
-│ 计算模式：                         │
-│  ◉ max（严格、推荐）               │
-│  ○ avg（宽松）                     │
-│                                    │
-│        [取消]    [开始合并]         │
-└────────────────────────────────────┘
-```
+扫描 `output/parse/logs/` 与 `output/merge/logs/` 下的 `*.log`,按修改时间倒序在左列列出,点击在右侧查看内容。每次执行结束(成功/失败)自动把本次完整日志写入对应 `logs/` 目录(`parse_YYYYmmdd_HHMMSS.log` / `merge_…`)。
 
 ---
 
@@ -267,74 +179,45 @@ ifmerge-gui/
 
 ### 5.1 总体结构
 
+CustomTkinter / tkinter **非线程安全**,后台线程不得直接操作控件。
+
 ```
-┌────────── Main UI Thread ──────────┐
-│  PyQt 事件循环                       │
-│  - 渲染界面                          │
-│  - 响应用户操作                       │
-│  - 处理 signal → 更新 UI             │
-└──────────────┬───────────────────────┘
-               │ start() / signal
+┌────────── Main UI Thread (Tk mainloop) ──────────┐
+│  渲染界面 / 响应操作 / 经 after() 应用回调结果       │
+└──────────────┬─────────────────────────────────────┘
+               │ task.start()
                ▼
-   ┌─────────────────────────────────┐
-   │  AnalysisWorker (QThread)       │
-   │  ─────────────────────────────  │
-   │  for each file:                 │
-   │    reader.read_excel()          │
-   │    cleaner.clean()              │
-   │    api.analyze() → jobId        │
-   │    poll → status                │
-   │      emit progress signal       │
-   │    api.get_result() → records   │
-   │    writer.write_output()        │
-   │    formatter.write_new_format() │
-   │  emit completed signal          │
-   └─────────────────────────────────┘
-
-   ┌─────────────────────────────────┐
-   │  MergeWorker (QThread)          │
-   │  ─────────────────────────────  │
-   │  api.merge(records) → jobId     │
-   │  poll → status                  │
-   │  api.get_result() → groups      │
-   │  grouping_writer.write()        │
-   │  matrix_writer.write()          │
-   │  template_filler.fill()         │
-   │  emit completed signal          │
-   └─────────────────────────────────┘
+   ┌──────────────────────────────────────────┐
+   │  AnalyzeTask / MergeTask (threading.Thread)│
+   │  ────────────────────────────────────────  │
+   │  执行 IO(Excel + HTTP),通过回调上报:        │
+   │   on_progress(percent, phase)              │
+   │   on_log(msg)                              │
+   │   on_done(result) / on_failed(exc)         │
+   └──────────────────────────────────────────┘
 ```
 
-### 5.2 Signal / Slot 设计
+- **回调封送**:`BasePage` 注册的 `_cb_*` 回调内部统一 `self.after(0, lambda: …)`,把所有 UI 更新调度回主线程。
+- **取消**:任务持有 `_cancel` 标志,`cancel()` 置位;`client.wait_for_job(should_cancel=…)` 周期检查。轮询阶段取消立即停止,但 **CAP 端 Job 仍会跑完**(无法终止远端)。
+- **进度换算**:`CTkProgressBar` 值域 0.0–1.0;后台传 0–100,`ProgressLog.set_progress` 除以 100。
+- **phase 描述**:每次轮询 phase 变化时,`phase_text.describe_phase()` 把后端代码翻译成当前语言写入日志框(进度条仍显示原始 phase)。
 
-每个 Worker 暴露 4 个 signal：
+### 5.2 任务回调
 
-| Signal | 参数 | 用途 |
+| 回调 | 参数 | 用途 |
 |---|---|---|
-| `started` | — | UI 切换到"运行中" |
-| `progress` | `(int progress, str phase)` | 更新进度条 |
-| `log` | `(str message)` | 状态栏追加 |
-| `completed` | `(dict result)` | UI 切到结果 Tab |
-| `failed` | `(Exception e)` | 弹错误对话框 |
-
-UI 侧通过 `worker.progress.connect(self.on_progress)` 接收。
+| `on_progress` | `(int percent, str phase)` | 进度条 + 阶段标签 |
+| `on_log` | `(str message)` | 日志框追加(并累积,结束时落盘) |
+| `on_done` | `(list / dict result)` | 标记完成、保存日志、恢复按钮 |
+| `on_failed` | `(Exception)` | 标记失败、记录错误、保存日志 |
 
 ### 5.3 并发控制
 
 | 规则 | 实现 |
 |---|---|
-| 同一时刻只有一个 Worker 在跑 | UI 在 worker 启动时禁用所有触发按钮 |
-| 用户点 [取消]：终止 worker | `worker.requestInterruption()` + worker 内部周期检查 |
-| 主线程绝不阻塞 | 所有 IO（Excel 读写 + HTTP）都在 QThread |
-| 进度更新合并 | 多个 progress signal 在 100ms 内合并为一个 |
-
-### 5.4 取消语义
-
-| 时机 | 行为 |
-|---|---|
-| Excel 读取 / 清洗阶段取消 | Worker 立即退出，无副作用 |
-| HTTP 提交阶段取消 | 等当前请求完成（数毫秒）后退出 |
-| 轮询阶段取消 | 立即停止轮询；**CAP 端 Job 仍会继续跑**（无法终止远端） |
-| Excel 写出阶段取消 | 当前文件写完后停止，已生成的文件保留 |
+| 运行中禁用执行按钮、启用取消 | `BasePage._set_running` |
+| 主线程不阻塞 | 所有 Excel/HTTP 在 Thread 内 |
+| 切换语言会重建 UI | 清空当前页已选文件/进度(已知取舍) |
 
 ---
 
@@ -344,45 +227,19 @@ UI 侧通过 `worker.progress.connect(self.on_progress)` 接收。
 
 | 错误类型 | 触发 | UI 行为 |
 |---|---|---|
-| **文件错误** | Excel 损坏 / 格式不支持 | 该文件标红 + 跳过 + 状态栏提示，其他文件继续 |
-| **本地权限错误** | output 目录无写权限 | 弹窗 + 引导改设置 |
-| **网络错误** | 连不上 CAP（DNS / 拒绝） | 状态栏红色 + 提示检查 VPN/URL；不进 worker |
-| **认证错误（401）** | client_id/secret 错 | 弹窗"凭证错误，请检查设置" |
-| **权限错误（403）** | scope 不足 | 弹窗"无权访问，请联系管理员" |
-| **入力错误（400）** | CAP 拒绝 JSON | 状态栏显示 CAP 返回 message |
-| **服务器错误（500）** | CAP 内部异常 | 状态栏 + 提示用户查看 CAP 日志 |
-| **Job 失败** | LLM 失败 / 解析失败 | 弹窗显示 `job.error.code + message` + 重试按钮 |
-| **Job 超时** | 60 秒内未完成 | 状态栏提示"长时间无响应，是否继续等待" |
-| **Job TTL 过期** | 404 NOT_FOUND on poll | 自动重新提交（最多 1 次） |
-| **参考主数据缺失** | reference/*.xlsx 不存在 | 启动时检查 + 警告（不阻塞，但新フォーマット 会缺送受信系统） |
-| **磁盘空间不足** | 写 Excel 抛 OSError | 弹窗提示用户释放空间 |
+| **文件错误** | Excel 损坏 / 缺必需列 | 任务 `on_failed` → 日志框红字 + 保存日志 |
+| **合并输入列不符** | 选的不是抽出結果 Excel | `data_loader` 抛"缺少必需列",清晰提示 |
+| **网络错误** | 连不上 CAP | `on_failed` 显示异常 |
+| **认证/权限(401/403)** | 凭证/scope | API 异常 → 日志 |
+| **入力错误(400)** | CAP 拒绝 JSON | 显示 CAP message |
+| **Job 失败** | LLM/解析失败 | `JobFailedException`(code+message) |
+| **Job 超时** | 600 秒未完成 | `JobTimeoutException` |
+| **参考主数据缺失** | reference/*.xlsx 不存在 | 新フォーマット 降级,日志告警 |
 
-### 6.2 重试策略
+### 6.2 重试 / 取消
 
-| 操作 | 重试 |
-|---|---|
-| HTTP 提交（POST /analyze, /merge） | 网络错误时重试 2 次（5 秒间隔） |
-| 轮询（GET /jobs/{id}） | 网络错误时持续重试，每 2 秒一次（最多 60 秒） |
-| 取结果（GET /result） | 重试 2 次 |
-| 文件级 Excel 读取 | 失败即跳过，不重试 |
-
-### 6.3 错误对话框格式
-
-```
-┌──── ⚠ 错误 ────────────────────────────┐
-│                                        │
-│  解析任务失败                            │
-│                                        │
-│  错误码：LLM_RETRY_EXHAUSTED            │
-│  原因：SAP AI Core 调用 3 次后仍失败     │
-│  时间：2026-06-02 13:45:12              │
-│                                        │
-│  详细信息：                              │
-│  Connection timeout after 30s          │
-│                                        │
-│  [复制错误]  [重试]  [关闭]              │
-└────────────────────────────────────────┘
-```
+- 轮询走 `client.wait_for_job`,网络错误内部容错;取消经 `should_cancel` 回调。
+- 任务失败统一走 `on_failed` → 日志框追加 `✗ 失败: <类型>: <消息>` 并落盘。
 
 ---
 
@@ -390,189 +247,121 @@ UI 侧通过 `worker.progress.connect(self.on_progress)` 接收。
 
 ### 7.1 用户操作 → CAP 端点
 
-| GUI 动作 | HTTP 调用 | 触发时机 |
-|---|---|---|
-| 启动时测试连接 | `GET /actuator/health` | App 启动 + 设置对话框 [测试连接] |
-| [▶ 开始解析] 每个文件 | `POST /api/v1/analyze` | AnalysisWorker 逐文件触发 |
-| 轮询解析状态 | `GET /api/v1/analyses/{id}` | 每 2 秒，直到 SUCCEEDED / FAILED |
-| 取解析结果 | `GET /api/v1/analyses/{id}/result` | 状态变 SUCCEEDED 后立即 |
-| [▶ 开始合并] | `POST /api/v1/merge` | 合并设置弹窗 [开始合并] |
-| 轮询合并状态 | `GET /api/v1/merges/{id}` | 同上 |
-| 取合并结果 | `GET /api/v1/merges/{id}/result` | 同上 |
+| GUI 动作 | HTTP 调用 |
+|---|---|
+| 测试连接 | `GET /actuator/health`(`health_check`) |
+| 解析每个文件 | `POST /api/v1/analyze` |
+| 轮询解析 | `GET /api/v1/analyses/{id}`(每 `poll_interval` 秒) |
+| 取解析结果 | `GET /api/v1/analyses/{id}/result` |
+| 合并 | `POST /api/v1/merge` |
+| 轮询合并 | `GET /api/v1/merges/{id}` |
+| 取合并结果 | `GET /api/v1/merges/{id}/result` |
 
-### 7.2 请求构造
+### 7.2 解析与合并的数据流（重要）
+
+**解析(AnalyzeTask)**：文件夹递归 Excel → `reader.read_excel` → `cleaner.clean_sheet_data` → `POST /analyze` → 轮询 → `get_analyze_result` → `records_from_json`(全 14 字段)→ `writer.write_output_excel`(抽出結果)+ `formatter.write_new_format`(新フォーマット)。
+
+**合并(MergeTask)**：选**抽出結果 Excel** 文件夹 → `core/data_loader.load_records` 读 8 列 → `InterfaceRecord`(**仅 7 个字段**:文書管理番号/IF名/EBSテーブル名/EBSテーブルID/項目ID/項目名/桁数)→ `to_camel` → `POST /merge` → 轮询 → 写グルーピング結果/矩阵/模板。
+
+> **合并不重新解析**。与参考工程 `ifmerge-merge-gui` 对齐:合并只喂抽出結果的 7 个字段。若喂全 14 字段(重新解析的产物),后端相似度/分组会算错。所以合并页输入应指向解析产物 `output/parse/extracted/*.xlsx`(或同列结构的抽出 Excel)。
+
+### 7.3 请求构造
 
 **POST /api/v1/analyze**：
-
 ```python
 body = {
-    "fileName": file_path.name,
-    "sheets": [
-        {
-            "name": s.name,
-            "headers": s.headers,
-            "rows": s.rows
-        }
-        for s in cleaned_sheets
-    ],
-    "options": {
-        "phase1HeadRows": settings.phase1_head_rows,
-        "maxChunkRows": settings.max_chunk_rows
-    }
+  "fileName": file_path.name,
+  "sheets": [{"name": s.name, "headers": s.headers, "rows": s.rows} for s in cleaned],
+  "options": {"phase1HeadRows": settings.phase1_head_rows,
+              "maxChunkRows": settings.max_chunk_rows},
 }
 ```
 
 **POST /api/v1/merge**：
-
 ```python
 body = {
-    "records": all_records,        # 多次 analyze 累积的 records
-    "options": {
-        "threshold": settings.threshold,
-        "mode": settings.mode      # "max" or "avg"
-    }
+  "records": [to_camel(asdict(r)) for r in load_records(files)],
+  "options": {"threshold": threshold, "mode": mode},   # mode: "max"/"avg"
 }
 ```
 
-### 7.3 鉴权
+### 7.4 后端 options 实际解析范围（与前端对齐）
 
-```python
-# 启动时取一次 token，缓存到过期前刷新
-def get_token():
-    if cached_token and now < expires_at - 60:
-        return cached_token
-    resp = requests.post(
-        f"{xsuaa_url}/oauth/token",
-        auth=(client_id, client_secret),
-        data={"grant_type": "client_credentials"}
-    )
-    data = resp.json()
-    cached_token = data["access_token"]
-    expires_at = now + data["expires_in"]
-    return cached_token
+后端请求 DTO 只解析:
+- analyze:`phase1HeadRows`、`maxChunkRows`
+- merge:`threshold`、`mode`
 
-# 每个请求带 token
-headers = {"Authorization": f"Bearer {get_token()}"}
-```
+**没有 `model` 字段** —— 模型由后端 `DeploymentResolver`(配置 `ifmerge.ai.deployment-id` / `model-name`,走 SAP AI Core)决定。故前端不发送、不暴露模型选择。
 
-### 7.4 错误响应处理
+### 7.5 鉴权
 
-| HTTP 状态 | 处理 |
-|---|---|
-| 201 / 200 | 正常，解析 JSON |
-| 400 | 解析 `ErrorResponseDto.message`，状态栏显示 |
-| 401 | 清空 token 缓存 + 重试一次；仍失败则弹窗 |
-| 403 | 弹窗，不重试 |
-| 404 | 看上下文：getJob → "Job 过期"，其他 → 弹窗 |
-| 409 | 仅 getResult，提示"Job 未完成" |
-| 5xx | 网络重试逻辑 + 状态栏 |
+`api/auth.py` 的 `OAuth2Auth`：`client_credentials` 取 token,缓存到过期前刷新;每请求带 `Authorization: Bearer`。XSUAA/Client 凭证来自设置(.env)。
 
 ---
 
 ## 8. Excel 格式
 
-### 8.1 输入格式
+### 8.1 输入
 
 | 项 | 要求 |
 |---|---|
 | 扩展名 | `.xlsx` / `.xls` / `.xlsm` |
-| 单文件大小 | ≤ 20 MB |
-| 单次提交 | ≤ 10 文件（建议） |
-| Sheet 结构 | 至少有一张含字段表的 Sheet（含表名 / 表ID / 字段ID / 字段名 / 桁数） |
-| 删除标记识别 | 删除线 / 对角划叉 / 富文本部分删除 自动跳过 |
-| 文件命名 | 建议含文档管理号（如 `BDN-EPD-OF-093.xlsx`），便于 新フォーマット ファジーマッチ |
+| 解析页输入 | 含接口设计书的文件夹(递归) |
+| 合并页输入 | 含**抽出結果 Excel**(8 列)的文件夹 |
+| 删除标记 | 删除线 / 对角划叉 / 富文本部分删除 自动跳过 |
 
 ### 8.2 输出产物（5 类）
 
-#### ① 抽出結果 Excel（解析阶段产出）
+| # | 产物 | 阶段 | 文件 | 复用代码 |
+|---|---|---|---|---|
+| ① | 抽出結果 Excel | 解析 | `output/parse/extracted/EBS定義書_抽出結果_<ts>.xlsx`(汇总 1 个) | `writer.py` |
+| ② | 新フォーマット Excel | 解析 | `output/parse/formatted/IF抽出_<源文件名>.xlsx`(每文件 1 个) | `formatter.py` |
+| ③ | グルーピング結果 Excel | 合并 | `output/merge/グルーピング結果.xlsx`(1 个,12 列) | `grouping_writer.py` |
+| ④ | 類似度マトリックス Excel | 合并 | `output/merge/<module>/類似度マトリックス_<module>.xlsx`(每模块 1 个) | `matrix_writer.py` |
+| ⑤ | 合并模板 xlsm | 合并 | `output/merge/<module>/<groupingId>_<合并名>.xlsm`(每合并组 1 个) | `template_filler.py` |
 
-| 项 | 值 |
-|---|---|
-| 文件名 | `output/extracted/EBS定義書_抽出結果_YYYYMMDD_HHMMSS.xlsx` |
-| 数量 | 1 个（所有输入文件汇总） |
-| Sheet 名 | `抽出結果` |
-| 列 | `No., 文書管理番号, IF名, EBSテーブル名, EBSテーブルID, 項目ID, 項目名, 桁数` |
-| 模板依赖 | 无（程序生成） |
-| 复用代码 | `core/writer.py` |
+- ① 列：`No., 文書管理番号, IF名, EBSテーブル名, EBSテーブルID, 項目ID, 項目名, 桁数`(= 合并输入读取的列,见 §7.2)。
+- ③ `マージ要否`：`○`(合并)/`×`(独立),由 `mergeRequired` 转换。
+- ⑤ 依赖 `reference/IF_Template.xlsm`(含 VBA,`load_workbook(keep_vba=True)`);第 11 个字段起复制第 10 个字段行格式。
 
-#### ② 新フォーマット Excel（解析阶段产出）
-
-| 项 | 值 |
-|---|---|
-| 文件名 | `output/formatted/IF抽出_{源文件名}.xlsx` |
-| 数量 | N 个（每输入文件一份） |
-| Sheet | 4 张（表紙 / 改訂履歴 / 対象IF / IFマッピング定義） |
-| 模板依赖 | `reference/IF抽出_新フォーマット.xlsx` |
-| 数据来源 | records + 参考主数据 `本社EBS現行IF一覧.xlsx` ファジーマッチ |
-| 复用代码 | `core/formatter.py` |
-
-#### ③ グルーピング結果 Excel（合并阶段产出）
-
-| 项 | 值 |
-|---|---|
-| 文件名 | `output/グルーピング結果.xlsx` |
-| 数量 | 1 个 |
-| Sheet | 1 张 |
-| 列（12 列） | `No., 文書管理番号, IF名, モジュール, 業務内容, 項目数, IF概要, 代表項目名, グルーピングID, マージ要否, グルーピング後のIF名, グルーピングの根拠` |
-| `マージ要否` 值 | `○`（合并）/ `×`（独立） — 由 JSON `mergeRequired` boolean 转换 |
-| 模板依赖 | 无 |
-| 复用代码 | `core/grouping_writer.py`（新增，替代原 result_generator） |
-
-#### ④ 類似度マトリックス Excel（合并阶段产出）
-
-| 项 | 值 |
-|---|---|
-| 文件名 | `output/{module}/類似度マトリックス_{module}.xlsx` |
-| 数量 | M 个（每 SAP 模块一份） |
-| Sheet | N 张（每业务场景一张） |
-| 内容 | 两个矩阵：上三角 `類似度最高値` + 完整 `類似度詳細値` |
-| 数值表现 | 百分比（如 `85.0%`） |
-| 模板依赖 | 无 |
-| 复用代码 | `core/matrix_writer.py` |
-
-#### ⑤ 合并模板 xlsm（合并阶段产出）
-
-| 项 | 值 |
-|---|---|
-| 文件名 | `output/{module}/{groupingId}_{合并名}.xlsm` |
-| 数量 | K 个（每合并组一份，仅 mergeRequired=true 的组） |
-| 内容 | 模板 + 表头（G4=文档号、Q4=合并名、AF4/AQ4=日期）+ 字段表（第 28 行起，每字段占 2 行） |
-| 字段集 | 合并组内所有 IF 的字段，按 `(EBSテーブルID, 項目ID)` 去重 |
-| 模板依赖 | `reference/IF_Template.xlsm`（**含 VBA 宏**） |
-| 加载方式 | `openpyxl.load_workbook(keep_vba=True)` |
-| 模板超长处理 | 第 11 个字段起复制第 10 个字段（第 46-47 行）的行格式和合并单元格 |
-| 复用代码 | `core/template_filler.py` |
-
-### 8.3 输出目录布局
+### 8.3 输出目录布局（按 parse / merge 分区）
 
 ```
 output/
-├── analyzer.log
-├── extracted/
-│   └── EBS定義書_抽出結果_20260602_134512.xlsx
-├── formatted/
-│   ├── IF抽出_BDN-EPD-OF-093.xlsx
-│   ├── IF抽出_BDN-EPD-OF-094.xlsx
-│   └── IF抽出_BDN-EPD-OF-095.xlsx
-├── グルーピング結果.xlsx
-├── SD/
-│   ├── 類似度マトリックス_SD.xlsx
-│   ├── SD001_受注情報統合連携IF.xlsm
-│   └── SD002_出荷指示統合連携IF.xlsm
-├── MM/
-│   ├── 類似度マトリックス_MM.xlsx
-│   └── MM001_購買発注統合連携IF.xlsm
-└── FI/
-    ├── 類似度マトリックス_FI.xlsx
-    └── FI001_会計仕訳連携IF.xlsm
+├── parse/                         ← 解析页产物
+│   ├── extracted/EBS定義書_抽出結果_<ts>.xlsx
+│   ├── formatted/IF抽出_<源文件名>.xlsx
+│   └── logs/parse_<ts>.log        ← 每次解析执行日志
+└── merge/                         ← 合并页产物
+    ├── グルーピング結果.xlsx
+    ├── <module>/類似度マトリックス_<module>.xlsx
+    ├── <module>/<groupingId>_<合并名>.xlsm
+    └── logs/merge_<ts>.log        ← 每次合并执行日志
 ```
 
-### 8.4 参考主数据（随分发）
+### 8.4 参考主数据（随分发,3 个）
 
-| 文件 | 用途 | 哪个产物依赖 |
+| 文件 | 用途 | 依赖产物 |
 |---|---|---|
-| `reference/IF抽出_新フォーマット.xlsx` | 新フォーマット 模板（4 sheet 布局 + 样式） | ② |
-| `reference/本社EBS現行IF一覧.xlsx` | 文档号 ↔ 收发系统 主数据（K/L/M 列） | ②（_fuzzy_match） |
-| `reference/IF_Template.xlsm` | 合并模板（VBA + 字段表布局） | ⑤ |
+| `reference/IF抽出_新フォーマット.xlsx` | 新フォーマット 模板 | ② |
+| `reference/本社EBS現行IF一覧.xlsx` | 文档号↔收发系统 主数据 | ② |
+| `reference/IF_Template.xlsm` | 合并模板(VBA) | ⑤ |
 
-启动时检查这三个文件是否存在；缺失则在状态栏警告（不阻塞，但相关产物会降级 / 缺失字段）。
+---
+
+## 9. 配置与持久化
+
+- **加载**：`Settings.load()` 用 `load_dotenv(_ENV_PATH, override=True)`,`_ENV_PATH = <项目根>/.env`(基于 `settings.py` 文件位置,**与当前工作目录无关**)。`override=True` 让 `.env` 成为权威来源,覆盖残留的系统环境变量。
+- **写回**：`Settings.save()` 用 `dotenv.set_key` 把全部字段写回**同一个** `_ENV_PATH`,逐键更新、保留其它内容。设置弹窗保存即调用,重启保留。
+- **优先级**：`.env` 文件 > 系统环境变量 > 代码默认。
+- **`.env` 键**：`CAP_BASE_URL / XSUAA_TOKEN_URL / CLIENT_ID / CLIENT_SECRET / OUTPUT_DIR / REFERENCE_DIR / TEMPLATE_PATH / REFERENCE_PATH / MERGED_TEMPLATE_PATH / DEFAULT_THRESHOLD / DEFAULT_MODE / PHASE1_HEAD_ROWS / MAX_CHUNK_ROWS / HTTP_TIMEOUT / POLL_INTERVAL / LOG_LEVEL`。
+
+---
+
+## 10. 多语言（i18n）
+
+- **存储**：`i18n/locales/{zh,ja,en}.json`,key→文本,三语 key 一致(约 79 个 key)。
+- **API**：`Translator` 单例 + 模块级 `t(key, **kwargs)`(支持 `str.format` 插值);缺 key 回退默认语言(zh)再回退 key 本身。
+- **持久化**：选中语言写到 `~/.ifmerge/config.json`,启动时读取,默认中文。
+- **实时切换**：设置里选语言 → `app.set_language()` 持久化 + 重建侧栏/页面(无需重启;会清空当前页状态)。
+- **覆盖范围**：界面文字、运行日志消息、phase 描述全部走 `t()`。
