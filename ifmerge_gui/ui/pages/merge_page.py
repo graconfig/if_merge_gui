@@ -1,0 +1,25 @@
+"""合并页。"""
+
+from pathlib import Path
+
+from ifmerge_gui.ui.pages.base_page import BasePage
+from ifmerge_gui.ui.tasks.merge_task import MergeTask
+
+
+class MergePage(BasePage):
+
+    def run_button_text(self) -> str:
+        return "▶ 开始合并"
+
+    def output_dir(self) -> Path:
+        return Path(self.app.settings.output_dir)
+
+    def create_task(self, folder: Path):
+        return MergeTask(
+            folder=folder,
+            threshold=self.app.settings.default_threshold,
+            mode=self.app.settings.default_mode,
+            client=self.app.client, settings=self.app.settings,
+            on_progress=self._cb_progress, on_log=self._cb_log,
+            on_done=self._cb_done, on_failed=self._cb_failed,
+        )
