@@ -2,8 +2,13 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
-from dotenv import find_dotenv, load_dotenv, set_key
+from dotenv import load_dotenv, set_key
+
+# .env 固定指向项目根(基于本文件位置,与当前工作目录无关)
+# settings.py: <root>/ifmerge_gui/config/settings.py → parents[2] = <root>
+_ENV_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
 @dataclass
@@ -36,7 +41,8 @@ class Settings:
     def load(cls) -> "Settings":
         # override=True:让 .env 成为权威来源,覆盖残留的系统环境变量
         # (否则若 OS 里已有 CAP_BASE_URL,.env 里的值会被静默忽略)
-        load_dotenv(override=True)
+        # 用固定 _ENV_PATH,避免从不同目录启动时读到不同/找不到 .env
+        load_dotenv(_ENV_PATH, override=True)
         return cls(
             cap_base_url=os.getenv("CAP_BASE_URL", "http://localhost:8080"),
             xsuaa_token_url=os.getenv("XSUAA_TOKEN_URL", ""),
@@ -63,8 +69,9 @@ class Settings:
         """把当前设置写回 .env(逐键更新,保留其它内容),返回写入的文件路径。
 
         设置弹窗保存后调用,使修改重启后仍保留(否则只在内存生效)。
+        写入与 load() 相同的固定 _ENV_PATH,不依赖当前工作目录。
         """
-        path = find_dotenv(usecwd=True) or ".env"
+        path = str(_ENV_PATH)
         pairs = {
             "CAP_BASE_URL": self.cap_base_url,
             "XSUAA_TOKEN_URL": self.xsuaa_token_url,
