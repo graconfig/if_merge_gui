@@ -26,12 +26,10 @@ class FileInput(ctk.CTkFrame):
                      font=ctk.CTkFont(weight="bold")).pack(fill="x", padx=8, pady=(6, 0))
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=6)
-        self.btn = ctk.CTkButton(row, text="📁 选择 ▾", width=120, command=self._popup_menu)
+        self.btn = ctk.CTkButton(row, text="📁 选择 ▾", width=130, command=self._popup_menu)
         self.btn.pack(side="left")
         self.lbl_path = ctk.CTkLabel(row, text="未选择", anchor="w")
         self.lbl_path.pack(side="left", fill="x", expand=True, padx=8)
-        self.lbl_count = ctk.CTkLabel(self, text="", anchor="w", text_color="gray")
-        self.lbl_count.pack(fill="x", padx=8, pady=(0, 6))
 
         # 一个按钮 → 弹出菜单(文件夹 / 文件)
         self._menu = tk.Menu(self, tearoff=0)
@@ -53,7 +51,6 @@ class FileInput(ctk.CTkFrame):
         folder = Path(path)
         self._files = find_excel_files(folder)
         self.lbl_path.configure(text=f"📁 {folder}")
-        self.lbl_count.configure(text=f"递归找到 {len(self._files)} 个 Excel")
         self._on_change(self._files)
 
     def _choose_files(self):
@@ -69,7 +66,6 @@ class FileInput(ctk.CTkFrame):
             self.lbl_path.configure(text=f"📄 {self._files[0].name}")
         else:
             self.lbl_path.configure(text=f"📄 已选 {len(self._files)} 个文件")
-        self.lbl_count.configure(text=f"共 {len(self._files)} 个 Excel")
         self._on_change(self._files)
 
     def files(self) -> List[Path]:

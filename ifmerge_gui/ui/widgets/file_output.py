@@ -17,10 +17,10 @@ class FileOutput(ctk.CTkFrame):
                      font=ctk.CTkFont(weight="bold")).pack(fill="x", padx=8, pady=(6, 0))
         row = ctk.CTkFrame(self, fg_color="transparent")
         row.pack(fill="x", padx=8, pady=6)
+        ctk.CTkButton(row, text="📂 打开文件夹", width=130,
+                      command=self._open).pack(side="left")
         self.lbl = ctk.CTkLabel(row, text=f"输出: {self._output_dir}", anchor="w")
-        self.lbl.pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(row, text="📂 打开文件夹", width=120,
-                      command=self._open).pack(side="right")
+        self.lbl.pack(side="left", fill="x", expand=True, padx=8)
 
     def _open(self):
         open_folder(self._output_dir)
